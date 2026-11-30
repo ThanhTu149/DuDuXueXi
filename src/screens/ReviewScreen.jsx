@@ -26,12 +26,20 @@ function WrongAnswerBook({ progress, onPractice, onOpenEntry, onNavigate }) {
   const wrong = progress.wrongAnswers;
   if (!wrong.length) {
     return (
-      <EmptyState
-        icon="✓"
-        title="Sổ tay đang sạch"
-        text="Các câu chưa đạt sẽ tự xuất hiện tại đây. Làm quiz để Trúc theo dõi giúp bạn nhé."
-        action={onNavigate ? <button onClick={() => onNavigate('quiz')} className="btn-primary rounded-full px-6">Luyện quiz ngay</button> : null}
-      />
+      <div className="rounded-3xl border border-border/60 bg-surface px-6 py-10 text-center shadow-sm">
+        <div className="mx-auto h-24 w-24 overflow-hidden rounded-3xl border-2 border-success/50 bg-success-subtle shadow-sm">
+          <img src="/images/widgets/panda-thumbsup-win.jpg" alt="Gấu trúc giơ like tán thưởng" className="h-full w-full object-cover" />
+        </div>
+        <h2 className="mt-4 font-brand text-2xl font-extrabold text-text-primary">Sổ tay đang sạch bong!</h2>
+        <p className="mx-auto mt-1.5 max-w-md text-sm text-text-secondary">
+          Các câu chưa đạt sẽ tự xuất hiện tại đây. Làm quiz để Trúc theo dõi giúp bạn nhé.
+        </p>
+        {onNavigate && (
+          <button onClick={() => onNavigate('quiz')} className="btn-primary mt-5 rounded-full px-6 py-2.5">
+            Luyện quiz ngay →
+          </button>
+        )}
+      </div>
     );
   }
   return (

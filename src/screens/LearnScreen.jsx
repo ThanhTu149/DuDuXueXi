@@ -177,14 +177,19 @@ export default function LearnScreen({
     <section className="learn-toolbar rounded-3xl border border-border/60 bg-surface p-5 shadow-sm">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
-          <img
-            src={lessonThumb}
-            alt=""
-            aria-hidden="true"
-            loading="lazy"
-            decoding="async"
-            className="h-16 w-24 shrink-0 rounded-2xl border border-border/40 object-cover object-[75%_center] shadow-xs sm:h-20 sm:w-28"
-          />
+          <div className="relative h-16 w-24 shrink-0 overflow-hidden rounded-2xl border border-border/50 bg-subtle shadow-xs sm:h-20 sm:w-28">
+            <img
+              src={lessonThumb.src}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              decoding="async"
+              className={`h-full w-full object-cover dark:brightness-[0.9] ${lessonThumb.cropClass}`}
+            />
+            <span className="absolute left-1.5 top-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[10.5px] font-bold leading-tight text-white backdrop-blur-xs tabular-nums">
+              {String(bai).padStart(2, '0')}
+            </span>
+          </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <label htmlFor="lesson-select" className="sr-only">Chọn bài học</label>

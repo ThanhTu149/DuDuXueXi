@@ -81,7 +81,7 @@ assert.match(app, /lazy\(\(\) => import\('\.\/screens\/QuizScreen\.jsx'\)\)/);
 assert.match(app, /lazy\(\(\) => import\('\.\/screens\/LearnScreen\.jsx'\)\)/);
 assert.match(app, /id="main-content"/);
 assert.match(app, /id="dudu-app-shell"/);
-assert.match(app, /screen !== 'quiz' && <Sidebar/);
+assert.match(app, /<Sidebar\s/);
 assert.match(app, /onCommand=\{runPaletteCommand\}/);
 assert.match(shell, /aria-label="Bảng tiến độ"/);
 assert.match(search, /dudu-recent-commands/);

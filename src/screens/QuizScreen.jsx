@@ -130,9 +130,13 @@ export function FeedbackPanel({ question, result, onNext, onOpenEntry, onEditQue
     <div className={`animate-fade-slide mt-6 rounded-2xl border p-5 ${isCorrect ? 'border-success/50 bg-success-subtle' : 'border-error/50 bg-error-subtle'}`}>
       <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="text-2xl" aria-hidden="true">{isCorrect ? '🐼' : '🐧'}</span>
-            <h3 role="status" aria-live="polite" className={`text-xl font-bold ${isCorrect ? 'text-success' : 'text-error'}`}>
+          <div className="flex items-center gap-2.5">
+            <img
+              src={isCorrect ? '/images/widgets/panda-thumbsup-win.jpg' : '/images/widgets/panda-cheer-jiayou.jpg'}
+              alt={isCorrect ? 'Gấu trúc tán thưởng' : 'Gấu trúc cổ vũ'}
+              className="h-10 w-10 shrink-0 rounded-xl border border-border/60 object-cover shadow-xs"
+            />
+            <h3 role="status" aria-live="polite" className={`font-brand text-xl font-extrabold ${isCorrect ? 'text-success' : 'text-error'}`}>
               {isCorrect ? 'Chính xác!' : 'Chưa chính xác'}
               {!questionIsMcq(question) && <span className="ml-2 text-base">· {result.score}/100</span>}
             </h3>
@@ -297,7 +301,13 @@ export default function QuizScreen({ session, progress, onAnswer, onFinish, onEx
   return (
     <div className="mx-auto max-w-2xl">
       <div className="mb-5 flex items-center gap-3 rounded-2xl border border-border/60 bg-surface p-3.5 shadow-2xs">
-        <button onClick={onExit} className="icon-action grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border/70 bg-bg-tertiary/70 text-text-muted transition-[background-color,color] duration-150 hover:bg-border/60 hover:text-text-primary" aria-label="Thoát quiz" data-tooltip="Thoát quiz"><Icon.X /></button>
+        <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-accent/40 bg-accent-subtle shadow-xs">
+          <img
+            src={result ? (result.isCorrect ? '/images/widgets/panda-thumbsup-win.jpg' : '/images/widgets/panda-cheer-jiayou.jpg') : '/images/widgets/panda-thinking-quiz.jpg'}
+            alt="Gấu trúc DuDu đồng hành Quiz"
+            className="h-full w-full object-cover"
+          />
+        </div>
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex items-center justify-between gap-2 text-xs font-bold text-text-muted">
             <span>{session.label ? `${session.label} · ` : ''}Câu {index + 1}/{questions.length}</span>
@@ -310,6 +320,7 @@ export default function QuizScreen({ session, progress, onAnswer, onFinish, onEx
             {questions.map((item, itemIndex) => <span key={item.id || itemIndex} className={`h-1.5 flex-1 rounded-full transition-colors ${itemIndex < index || (itemIndex === index && result) ? 'bg-accent' : itemIndex === index ? 'bg-accent-subtle' : 'bg-bg-tertiary'}`} />)}
           </div>
         </div>
+        <button onClick={onExit} className="icon-action grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border/70 bg-bg-tertiary/70 text-text-muted transition-[background-color,color] duration-150 hover:bg-border/60 hover:text-text-primary" aria-label="Thoát quiz" data-tooltip="Thoát quiz"><Icon.X /></button>
       </div>
       <section className="card sm:p-7">
         <QuestionPrompt question={question} />

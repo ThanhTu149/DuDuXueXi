@@ -894,7 +894,7 @@ export default function App() {
   } else if (screen === 'sentences') {
     content = <SentenceMiningScreen bookmarks={progress.bookmarks} notes={progress.notes} onCharacter={openCharacter} onStartPlaylist={startPlaylist} />;
   } else {
-    content = <DashboardScreen progress={progress} onImport={importProgress} onThemeChange={changeTheme} onColorThemeChange={changeColorTheme} onChangeGoal={changeDailyGoal} onUpdateProfile={updateProfile} updateSettings={updateSettings} customBackground={customBackground} onCustomBackgroundChange={updateCustomBackground} effectiveTheme={effectiveTheme} initialTab={dashboardTab} cloud={cloud} onOpenAuth={openAuth} onCloudDataApplied={applyCloudData} />;
+    content = <DashboardScreen progress={progress} onImport={importProgress} onThemeChange={changeTheme} onColorThemeChange={changeColorTheme} onChangeGoal={changeDailyGoal} onUpdateProfile={updateProfile} updateSettings={updateSettings} customBackground={customBackground} onCustomBackgroundChange={updateCustomBackground} effectiveTheme={effectiveTheme} initialTab={dashboardTab} cloud={cloud} onOpenAuth={openAuth} onCloudDataApplied={applyCloudData} isVip={isVip} />;
   }
 
   const hasBackground = progress.settings?.enableBackground && progress.settings?.background !== 'none' && (progress.settings.background !== 'custom' || Boolean(customBackground));
@@ -916,10 +916,10 @@ export default function App() {
         <a href="#main-content" className="skip-link">Bỏ qua menu, đến nội dung chính</a>
         {!online && <div role="status" className="fixed inset-x-0 top-0 z-[120] bg-warning-subtle px-4 py-1.5 text-center text-xs font-semibold text-warning">Mất kết nối mạng — bài học đã tải vẫn dùng được, tính năng tạo nội dung bằng AI sẽ tạm chờ.</div>}
         <BackgroundLayer settings={progress.settings} customBackground={customBackground} effectiveTheme={effectiveTheme} />
-        {screen !== 'quiz' && <Sidebar screen={screen} progress={progress} onNavigate={navigate} mobileOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} cloud={cloud} onOpenAuth={openAuth} isVip={isVip} onOpenVip={() => setVipModalOpen(true)} />}
-        <div className={`relative z-10 min-h-screen ${screen === 'quiz' ? '' : 'lg:pl-[238px]'}`}>
-          <Header progress={progress} themeMode={progress.themeMode} onThemeChange={changeTheme} onSearch={() => setSearchOpen(true)} onNavigate={navigate} onMenu={() => setSidebarOpen(true)} onShortcuts={() => setShortcutsOpen(true)} hidden={headerHidden} focused={screen === 'quiz'} isVip={isVip} onOpenVip={() => setVipModalOpen(true)} />
-          <div className={screen === 'quiz' ? '' : 'mx-auto max-w-[1280px] xl:grid xl:min-h-[calc(100vh-4rem)] xl:grid-cols-[minmax(0,1fr)_316px] xl:gap-7 xl:px-8'}>
+        <Sidebar screen={screen} progress={progress} onNavigate={navigate} mobileOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} cloud={cloud} onOpenAuth={openAuth} isVip={isVip} onOpenVip={() => setVipModalOpen(true)} />
+        <div className="relative z-10 min-h-screen lg:pl-[238px]">
+          <Header progress={progress} themeMode={progress.themeMode} onThemeChange={changeTheme} onSearch={() => setSearchOpen(true)} onNavigate={navigate} onMenu={() => setSidebarOpen(true)} onShortcuts={() => setShortcutsOpen(true)} hidden={headerHidden} focused={false} isVip={isVip} onOpenVip={() => setVipModalOpen(true)} />
+          <div className="mx-auto max-w-[1280px] xl:grid xl:min-h-[calc(100vh-4rem)] xl:grid-cols-[minmax(0,1fr)_316px] xl:gap-7 xl:px-8">
             <div className="min-w-0">
               {processingJobs.length > 0 && (
                 <div className="mx-auto max-w-[840px] px-4 pt-3 sm:px-6 lg:px-8 xl:max-w-none xl:px-0">
@@ -929,16 +929,16 @@ export default function App() {
                   </div>
                 </div>
               )}
-              <main id="main-content" ref={mainRef} tabIndex={-1} key={screen} className={`mx-auto min-w-0 animate-fade-slide px-4 pt-6 sm:px-6 lg:px-8 ${screen === 'home' ? 'pb-6 xl:pb-12' : 'pb-24 lg:pb-12'} ${screen === 'quiz' ? 'max-w-[720px]' : 'max-w-[840px] xl:max-w-none xl:px-0'}`}>
+              <main id="main-content" ref={mainRef} tabIndex={-1} key={screen} className={`mx-auto min-w-0 animate-fade-slide px-4 pt-6 focus:outline-none sm:px-6 lg:px-8 max-w-[840px] xl:max-w-none xl:px-0 ${screen === 'home' ? 'pb-6 xl:pb-12' : 'pb-24 lg:pb-12'}`}>
                 <Suspense fallback={<div aria-label="Đang tải màn hình" className="space-y-3"><div className="h-24 animate-pulse rounded-2xl bg-bg-tertiary" /><div className="h-48 animate-pulse rounded-2xl bg-bg-tertiary" /></div>}>
                   {content}
                 </Suspense>
               </main>
             </div>
-            {screen !== 'quiz' && <RightPanel progress={progress} onNavigate={navigate} pomodoro={pomodoro} showStackedBelowXl={screen === 'home'} isVip={isVip} />}
+            <RightPanel progress={progress} onNavigate={navigate} pomodoro={pomodoro} showStackedBelowXl={screen === 'home'} isVip={isVip} />
           </div>
         </div>
-        {screen !== 'quiz' && <BottomNav screen={screen} onNavigate={navigate} isVip={isVip} />}
+        <BottomNav screen={screen} onNavigate={navigate} isVip={isVip} />
         <PlaylistFloatingPlayer playlist={playlist} onClose={() => setPlaylist(null)} />
         <PomodoroDock pomodoro={pomodoro} sessionsToday={progress.pomodoroSessions} />
       </div>

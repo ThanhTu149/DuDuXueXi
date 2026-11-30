@@ -173,11 +173,47 @@ function BackgroundSettings({ settings, updateSettings, customBackground, onCust
 }
 
 function PenguinProfileAvatar({ className = '' }) {
-  return <svg viewBox="0 0 120 120" className={className} role="img" aria-label="Băng"><circle cx="60" cy="60" r="57" fill="var(--accent-2-subtle)" /><ellipse cx="60" cy="66" rx="36" ry="43" fill="#222832" /><ellipse cx="60" cy="72" rx="26" ry="33" fill="#FFFDF7" /><circle cx="47" cy="51" r="4" fill="#FFFDF7" /><circle cx="73" cy="51" r="4" fill="#FFFDF7" /><circle cx="47" cy="51" r="1.8" fill="#222832" /><circle cx="73" cy="51" r="1.8" fill="#222832" /><path d="M53 59h14l-7 8-7-8Z" fill="var(--warm)" /><path d="M28 65c-10 7-12 18-8 26 9-2 15-8 18-17l-10-9ZM92 65c10 7 12 18 8 26-9-2-15-8-18-17l10-9Z" fill="#222832" /><path d="M41 103c4-7 11-9 18-4-4 7-11 9-18 4ZM79 103c-4-7-11-9-18-4 4 7 11 9 18 4Z" fill="var(--warm)" /><path d="M37 31c12-15 34-20 50-4" fill="none" stroke="var(--accent)" strokeWidth="6" strokeLinecap="round" /></svg>;
+  return (
+    <img
+      src="/images/widgets/panda-boba-chill.jpg"
+      alt="Ảnh đại diện DuDu Panda"
+      className={`object-cover ${className}`}
+    />
+  );
 }
 
-function ProfileCoverArt() {
-  return <svg viewBox="0 0 800 200" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden="true"><defs><linearGradient id="profileCover" x1="0" x2="1"><stop stopColor="var(--accent)" /><stop offset="1" stopColor="var(--accent-2)" /></linearGradient></defs><rect width="800" height="200" fill="url(#profileCover)" /><circle cx="650" cy="45" r="24" fill="#FFFDF7" opacity=".75" /><path d="M0 165 115 79l88 67 112-111 107 111 87-75 118 89 73-61 100 66v35H0Z" fill="#FFFDF7" opacity=".2" /><path d="M0 180c135-35 254-14 381 0 149 17 278-21 419-5v25H0Z" fill="#FFFDF7" opacity=".28" /><path d="M86 38v129M62 73c25 2 43-13 54-37M65 100c22 0 39 11 52 28" stroke="#FFFDF7" strokeWidth="4" strokeLinecap="round" opacity=".5" /><g fill="#FFFDF7" opacity=".72"><circle cx="58" cy="68" r="6" /><circle cx="77" cy="55" r="7" /><circle cx="101" cy="41" r="6" /><circle cx="67" cy="102" r="6" /><circle cx="113" cy="128" r="7" /></g></svg>;
+function ProfileCoverArt({ isVip = false }) {
+  return (
+    <>
+      {isVip ? (
+        <img
+          src="/images/hero-panda-banner-dark.webp"
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 block h-full w-full object-cover object-[center_42%]"
+        />
+      ) : (
+        <>
+          <img
+            src="/images/hero-panda-banner.webp"
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 block h-full w-full object-cover object-[center_42%] dark:hidden"
+          />
+          <img
+            src="/images/hero-panda-banner-dark.webp"
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 hidden h-full w-full object-cover object-[center_42%] dark:block"
+          />
+        </>
+      )}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-black/10"
+      />
+    </>
+  );
 }
 
 function ApiKeySection({ cloud = null }) {
@@ -300,7 +336,7 @@ function ApiKeySection({ cloud = null }) {
   );
 }
 
-export default function Dashboard({ progress, onImport, onThemeChange, onColorThemeChange, onChangeGoal, onUpdateProfile, updateSettings, customBackground, onCustomBackgroundChange, effectiveTheme, initialTab = 'overview', cloud = null, onOpenAuth = null, onCloudDataApplied = null }) {
+export default function Dashboard({ progress, onImport, onThemeChange, onColorThemeChange, onChangeGoal, onUpdateProfile, updateSettings, customBackground, onCustomBackgroundChange, effectiveTheme, initialTab = 'overview', cloud = null, onOpenAuth = null, onCloudDataApplied = null, isVip = false }) {
   const [tab, setTab] = useState(initialTab);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(progress.profile);
@@ -325,7 +361,7 @@ export default function Dashboard({ progress, onImport, onThemeChange, onColorTh
   return (
     <div className="space-y-5">
       <section className="overflow-hidden rounded-3xl border border-border/60 bg-surface shadow-sm">
-        <div className="relative h-[184px] overflow-hidden sm:h-[200px]"><ProfileCoverArt /></div>
+        <div className="relative h-[184px] overflow-hidden sm:h-[200px]"><ProfileCoverArt isVip={isVip} /></div>
         <div className="relative px-6 pb-6">
           <div className="-mt-[60px] flex items-end justify-between gap-4">
             <div className="h-[116px] w-[116px] overflow-hidden rounded-full border-4 border-bg-secondary bg-bg-secondary shadow-md transition-transform duration-200 hover:rotate-[3deg]"><PenguinProfileAvatar className="h-full w-full" /></div>
