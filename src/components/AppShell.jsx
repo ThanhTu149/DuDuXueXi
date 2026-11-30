@@ -3,6 +3,7 @@ import { ALL_GLOSSARY_ENTRIES } from '../data-loader.js';
 import { getDueEntries } from '../lib/pedagogy.js';
 import { getWeekKey, localDate } from '../lib/progressState.js';
 import { EXTRA_NAV, Icon, NAV_ITEMS, PomodoroCard } from './StudyUi.jsx';
+import { CrownIcon, ShieldCheckIcon } from './WidgetIcons.jsx';
 
 export function Header({ progress, onSearch, onNavigate, themeMode, onThemeChange, onMenu, onShortcuts, hidden = false, focused = false }) {
   const nextTheme = themeMode === 'light' ? 'dark' : themeMode === 'dark' ? 'auto' : 'light';
@@ -18,7 +19,9 @@ export function Header({ progress, onSearch, onNavigate, themeMode, onThemeChang
           )}
           {focused ? (
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent-subtle text-base" role="img" aria-label="Trúc">🐼</span>
+              <span className="h-9 w-9 shrink-0 overflow-hidden rounded-full border border-accent/30 bg-accent-subtle">
+                <img src="/images/widgets/panda-thinking-quiz.jpg" alt="DuDu Panda" className="h-full w-full object-cover" />
+              </span>
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold leading-tight">Đang luyện tập</p>
                 <p className="truncate text-[11px] leading-tight text-text-muted">Giữ nhịp tập trung nhé</p>
@@ -45,7 +48,7 @@ export function Header({ progress, onSearch, onNavigate, themeMode, onThemeChang
   );
 }
 
-export function Sidebar({ screen, progress, onNavigate, mobileOpen, onClose, cloud = null, onOpenAuth = null }) {
+export function Sidebar({ screen, progress, onNavigate, mobileOpen, onClose, cloud = null, onOpenAuth = null, isVip = false, onToggleVip = null }) {
   const primaryPractice = EXTRA_NAV.slice(0, 4);
   const secondaryPractice = EXTRA_NAV.slice(4);
   const isSecondaryActive = secondaryPractice.some((item) => item.id === screen);
@@ -61,8 +64,15 @@ export function Sidebar({ screen, progress, onNavigate, mobileOpen, onClose, clo
       <aside className={`fixed inset-y-0 left-0 z-50 flex h-screen w-[232px] flex-col border-r border-border/60 bg-surface px-3.5 py-3.5 shadow-xs transition-transform duration-200 ease-out lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`} aria-label="Menu chính">
         <div className="flex h-10 shrink-0 items-center justify-between px-1.5">
           <button onClick={() => onNavigate('home')} className="flex items-center gap-2.5 text-left" aria-label="Về trang chủ">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-accent-subtle to-accent-2-subtle text-lg shadow-xs" role="img" aria-label="Trúc">🐼</span>
-            <span className="min-w-0"><span className="block truncate font-serif text-[17px] font-bold leading-tight text-text-primary">DuDu Hán Ngữ</span><span className="block truncate text-[11px] text-text-muted">Học mỗi ngày</span></span>
+            <span className={`h-9 w-9 shrink-0 overflow-hidden rounded-2xl border shadow-xs ${isVip ? 'border-[#E3B452]' : 'border-accent/25 bg-accent-subtle'}`}>
+              <img src="/images/widgets/panda-boba-chill.jpg" alt="DuDu Panda" className="h-full w-full object-cover" />
+            </span>
+            <span className="min-w-0">
+              <span className="flex items-center gap-1 truncate font-brand text-[18px] font-extrabold leading-tight tracking-tight text-text-primary">
+                <span>DuDu Hán Ngữ</span>
+              </span>
+              <span className="block truncate text-[11px] text-text-muted">{isVip ? 'DuDuVip · Ngọc Lục Bảo' : 'Học mỗi ngày'}</span>
+            </span>
           </button>
           <button onClick={onClose} className="grid h-8 w-8 place-items-center rounded-full text-text-muted transition-[background-color,color] duration-200 ease-out hover:bg-subtle hover:text-text-primary lg:hidden" aria-label="Đóng menu"><Icon.X /></button>
         </div>
@@ -98,6 +108,30 @@ export function Sidebar({ screen, progress, onNavigate, mobileOpen, onClose, clo
           </div>
         </nav>
         <div className="mt-auto shrink-0 space-y-2 border-t border-border/50 pt-3">
+          {onToggleVip && (
+            <button
+              type="button"
+              onClick={onToggleVip}
+              className={`w-full rounded-2xl border px-3 py-2.5 text-left transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out active:scale-[0.98] ${
+                isVip
+                  ? 'border-[#C99B42]/60 bg-[#132119] text-[#FFF7E6] shadow-xs hover:bg-[#192D22]'
+                  : 'border-[#1E3327]/20 bg-[#14241B] text-[#FAF4E8] shadow-xs hover:bg-[#1B3125]'
+              }`}
+            >
+              <span className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-brand text-[13px] font-extrabold text-[#F2C55C]">
+                  <CrownIcon className="h-3.5 w-3.5" />
+                  <span>{isVip ? 'DuDuVip đang bật' : 'Lên DuDuVip'}</span>
+                </span>
+                <span className="rounded-full bg-[#F2C55C]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#F2C55C]">
+                  {isVip ? 'VIP' : 'Thử'}
+                </span>
+              </span>
+              <span className="mt-0.5 block truncate text-[10.5px] text-[#BDD0C4]">
+                {isVip ? 'Đang xem giao diện Ngọc Lục Bảo' : 'Mở giao diện VIP & widget cao cấp'}
+              </span>
+            </button>
+          )}
           {cloud?.serverAvailable && !cloud.authenticated && (
             <button onClick={() => { onClose(); onOpenAuth?.('login'); }} className="btn-outline flex w-full items-center justify-center gap-2 rounded-full py-2 text-xs">
               <Icon.Cloud className="h-4 w-4 text-accent" />
@@ -105,7 +139,9 @@ export function Sidebar({ screen, progress, onNavigate, mobileOpen, onClose, clo
             </button>
           )}
           <button onClick={() => onNavigate('dashboard')} className="flex w-full min-w-0 items-center gap-2.5 rounded-2xl p-2 text-left transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:bg-subtle active:scale-[0.98]">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent-2-subtle text-xl" role="img" aria-label="Băng">🐧</span>
+            <span className="h-9 w-9 shrink-0 overflow-hidden rounded-full border border-border/60 bg-accent-2-subtle">
+              <img src="/images/widgets/panda-cheer-jiayou.jpg" alt="Ảnh đại diện học viên" className="h-full w-full object-cover" />
+            </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold text-text-primary">{cloud?.user?.displayName || progress.profile?.name || 'Học viên'}</span>
               <span className="block truncate text-[11px] text-text-muted">{cloud?.authenticated ? `@${cloud.user?.username} · ${cloud.syncState === 'syncing' ? 'Đang đồng bộ' : 'Đám mây'}` : `Cấp ${Math.max(1, Math.floor((progress.xp || 0) / 250) + 1)} · ${progress.xp || 0} XP`}</span>
@@ -180,7 +216,7 @@ export function RightPanel({ progress, onNavigate, pomodoro, showStackedBelowXl 
               <div className="flex items-center gap-1.5">
                 <Icon.Flame className="h-3.5 w-3.5 text-accent-orange" />
                 <span className="text-xs font-semibold text-text-primary tabular-nums">Chuỗi {progress.streak} ngày</span>
-                <span title="Khiên tự động giữ chuỗi nếu lỡ nghỉ 1 ngày (nhận thêm mỗi 7 ngày liên tiếp, tối đa 2)" className="rounded-full bg-accent-2-subtle px-1.5 py-0.5 text-[10px] font-semibold text-accent-2 tabular-nums">🛡 {progress.streakFreezes ?? 1}</span>
+                <span title="Khiên tự động giữ chuỗi nếu lỡ nghỉ 1 ngày (nhận thêm mỗi 7 ngày liên tiếp, tối đa 2)" className="inline-flex items-center gap-0.5 rounded-full bg-accent-2-subtle px-1.5 py-0.5 text-[10px] font-semibold text-accent-2 tabular-nums"><ShieldCheckIcon className="h-3 w-3" />{progress.streakFreezes ?? 1}</span>
               </div>
               <span className="text-[11px] font-medium text-text-muted">7 ngày qua</span>
             </div>

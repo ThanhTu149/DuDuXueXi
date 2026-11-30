@@ -38,6 +38,7 @@ html { -webkit-tap-highlight-color: transparent; }
        Chinese glyphs never fall back to a random system serif. */
     --font-serif: 'Lora', Georgia, 'Times New Roman', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', serif;
     --font-display: var(--font-serif);
+    --font-brand: 'Baloo 2', 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
     --font-hanzi: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif;
 

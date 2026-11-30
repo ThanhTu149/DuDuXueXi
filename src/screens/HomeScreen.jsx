@@ -1,4 +1,5 @@
 import { GLOSSARY, QUIZZES } from '../data-loader.js';
+import LivingWidgetsSection from '../components/LivingWidgets.jsx';
 import { Icon, ProgressBar } from '../components/StudyUi.jsx';
 import { LESSONS } from '../lib/progressState.js';
 import { getLessonThumbnail } from '../lib/studyHelpers.js';
@@ -14,7 +15,7 @@ function HomeSectionHeader({ title, onAction }) {
   );
 }
 
-export default function HomeScreen({ progress, courseName = 'Hán Ngữ Tập 2', onOpenLesson, onNavigate }) {
+export default function HomeScreen({ progress, courseName = 'Hán Ngữ Tập 2', onOpenLesson, onNavigate, isVip = false, onToggleVip = null }) {
   const unlocked = progress.unlockedBai?.length ? progress.unlockedBai : [1];
   const currentBai = unlocked.find((bai) => !progress.baiProgress?.[bai]?.completed) || Math.max(...unlocked);
   const currentGlossary = GLOSSARY[currentBai];
@@ -189,6 +190,8 @@ export default function HomeScreen({ progress, courseName = 'Hán Ngữ Tập 2'
           ))}
         </div>
       </section>
+
+      <LivingWidgetsSection isVip={isVip} onToggleVip={onToggleVip} />
 
       <section>
         <HomeSectionHeader title="Bài học gần đây" onAction={() => onNavigate('learn')} />

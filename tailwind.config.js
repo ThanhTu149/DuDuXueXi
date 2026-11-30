@@ -67,6 +67,7 @@ export default {
         sans: ['var(--font-sans)'],
         serif: ['var(--font-serif)'],
         display: ['var(--font-display)'],
+        brand: ['var(--font-brand)'],
         mono: ['var(--font-mono)'],
         hanzi: ['var(--font-hanzi)'],
       },
