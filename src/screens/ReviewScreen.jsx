@@ -30,17 +30,17 @@ function WrongAnswerBook({ progress, onPractice, onOpenEntry, onNavigate }) {
         icon="✓"
         title="Sổ tay đang sạch"
         text="Các câu chưa đạt sẽ tự xuất hiện tại đây. Làm quiz để Trúc theo dõi giúp bạn nhé."
-        action={onNavigate ? <button onClick={() => onNavigate('quiz')} className="btn-primary">Luyện quiz ngay</button> : null}
+        action={onNavigate ? <button onClick={() => onNavigate('quiz')} className="btn-primary rounded-full px-6">Luyện quiz ngay</button> : null}
       />
     );
   }
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <p className="text-sm font-bold text-text-muted">{wrong.length} câu cần ôn lại</p>
-        <button onClick={() => onPractice(wrong.map((item) => item.questionId))} className="btn-primary text-sm">Luyện lại câu sai</button>
+      <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-surface px-4 py-3 shadow-2xs">
+        <p className="text-sm font-bold text-text-secondary">{wrong.length} câu cần ôn lại</p>
+        <button onClick={() => onPractice(wrong.map((item) => item.questionId))} className="btn-primary rounded-full px-4 py-1.5 text-xs">Luyện lại câu sai</button>
       </div>
-      <div className="space-y-3">
+      <div className="space-y-3.5">
         {wrong.map((item) => {
           const question = ALL_QUESTIONS.find((candidate) => candidate.id === item.questionId);
           if (!question) return null;
@@ -48,20 +48,20 @@ function WrongAnswerBook({ progress, onPractice, onOpenEntry, onNavigate }) {
             ? `${question.correct_option}. ${question.options.find((option) => option.id === question.correct_option)?.text}`
             : question.sample_answer;
           return (
-            <article key={item.questionId} className="rounded-xl border border-error bg-bg-secondary p-4 shadow-sm">
+            <article key={item.questionId} className="rounded-2xl border border-border/60 border-l-4 border-l-error bg-surface p-5 shadow-xs">
               <div className="flex items-start justify-between gap-3">
-                <div><span className="text-xs font-bold uppercase tracking-wider text-error">Bài {question.bai}</span><h3 className="mt-1 font-bold">{question.question_vi}</h3></div>
-                <span className="rounded-md bg-error-subtle px-2 py-1 text-xs font-bold text-error">{item.score}/100</span>
+                <div><span className="rounded-full bg-error-subtle px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-error">Bài {question.bai}</span><h3 className="mt-2 font-bold text-text-primary">{question.question_vi}</h3></div>
+                <span className="rounded-full bg-error-subtle px-2.5 py-1 text-xs font-bold text-error tabular-nums">{item.score}/100</span>
               </div>
-              <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-                <p className="rounded-xl bg-error-subtle p-3"><strong>Bạn trả lời:</strong><br />{item.userAnswer || 'Bỏ trống'}</p>
-                <p className="rounded-xl bg-success-subtle p-3"><strong>Đáp án:</strong><br />{correct}</p>
+              <div className="mt-3.5 grid gap-2.5 text-sm sm:grid-cols-2">
+                <p className="rounded-2xl border border-error/20 bg-error-subtle/80 p-3.5"><strong>Bạn trả lời:</strong><br />{item.userAnswer || 'Bỏ trống'}</p>
+                <p className="rounded-2xl border border-success/20 bg-success-subtle/80 p-3.5"><strong>Đáp án:</strong><br />{correct}</p>
               </div>
               <p className="mt-3 text-sm text-text-secondary">{question.explanation?.why_correct}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-3 flex flex-wrap gap-1.5">
                 {question.related_glossary?.map((id) => {
                   const entry = ALL_GLOSSARY_ENTRIES.find((candidate) => candidate.id === id);
-                  return entry ? <button key={id} onClick={() => onOpenEntry(entry)} className="rounded-md bg-bg-tertiary px-2 py-1 text-xs font-bold hover:bg-border">{entryTitle(entry)}</button> : null;
+                  return entry ? <button key={id} onClick={() => onOpenEntry(entry)} className="rounded-full border border-border/60 bg-bg-tertiary/80 px-2.5 py-1 text-xs font-bold text-text-secondary hover:border-accent/40 hover:bg-accent-subtle hover:text-accent">{entryTitle(entry)}</button> : null;
                 })}
               </div>
             </article>
@@ -80,15 +80,15 @@ function BookmarksPanel({ progress, onToggleBookmark, onOpenEntry, onSaveNote })
   const openRelated = (id) => { const entry = ALL_GLOSSARY_ENTRIES.find((item) => item.id === id); if (entry) onOpenEntry(entry); };
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <p className="text-sm font-bold text-text-muted">{entries.length} mục đã đánh dấu</p>
-        <select value={baiFilter} onChange={(event) => setBaiFilter(event.target.value)} className="rounded-xl border border-border-strong bg-bg-secondary px-3 py-2 text-sm">
+      <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-surface px-4 py-2.5 shadow-2xs">
+        <p className="text-sm font-bold text-text-secondary">{entries.length} mục đã đánh dấu</p>
+        <select value={baiFilter} onChange={(event) => setBaiFilter(event.target.value)} className="input rounded-full py-1.5 text-xs font-semibold">
           <option value="all">Tất cả bài</option>
           {LESSONS.map((bai) => <option key={bai} value={bai}>Bài {bai}</option>)}
         </select>
       </div>
       {!entries.length && <EmptyState icon="☆" title="Chưa có mục yêu thích" text="Bấm dấu sao trên từ vựng, ngữ pháp hoặc mẫu câu để lưu." />}
-      <div className="space-y-3">
+      <div className="space-y-3.5">
         {entries.map((entry) => {
           if (entry.type === 'word') return <WordCard key={entry.id} entry={entry} onRelated={openRelated} bookmarks={progress.bookmarks} onToggleBookmark={onToggleBookmark} notes={progress.notes} onSaveNote={onSaveNote} />;
           if (entry.type === 'grammar') return <GrammarCard key={entry.id} entry={entry} onRelated={openRelated} bookmarks={progress.bookmarks} onToggleBookmark={onToggleBookmark} notes={progress.notes} onSaveNote={onSaveNote} />;
@@ -131,21 +131,36 @@ function SRSReviewScreen({ progress, onRate, onUnsuspend }) {
   }, [phase, flipped, index]);
 
   if (phase === 'intro') {
+    const trackedCount = Object.keys(progress.srs).length;
     return (
       <div className="space-y-4">
-        <div className="rounded-xl border border-border bg-bg-secondary p-6 text-center shadow-sm">
-          <div className="mx-auto grid h-16 w-16 place-items-center rounded-xl bg-accent-subtle text-accent"><Icon.Refresh className="h-7 w-7" /></div>
+        <div className="rounded-3xl border border-border/60 bg-surface p-6 text-center shadow-sm sm:p-8">
+          <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-accent-subtle text-accent"><Icon.Refresh className="h-7 w-7" /></div>
           <h2 className="mt-4 h2-text font-bold">Cần ôn hôm nay: {dueEntries.length} mục</h2>
-          <p className="mt-2 text-sm text-text-muted">{Object.keys(progress.srs).length} mục đang theo dõi (SM-2) · Tối đa {DEFAULT_DAILY_NEW_CARDS} thẻ mới/ngày (từ vựng, ngữ pháp & mẫu câu).</p>
-          <button onClick={start} disabled={!dueEntries.length} className="btn-primary mt-6 w-full">Bắt đầu ôn</button>
+          <p className="mx-auto mt-2 max-w-md text-sm text-text-muted">{trackedCount} mục đang theo dõi (SM-2) · Tối đa {DEFAULT_DAILY_NEW_CARDS} thẻ mới/ngày (từ vựng, ngữ pháp & mẫu câu).</p>
+          <div className="mx-auto mt-5 grid max-w-md grid-cols-3 gap-2.5">
+            <div className="rounded-2xl bg-bg-tertiary/70 p-3">
+              <p className="text-lg font-bold text-accent tabular-nums">{dueEntries.length}</p>
+              <p className="text-[11px] font-semibold text-text-muted">Đến hạn</p>
+            </div>
+            <div className="rounded-2xl bg-bg-tertiary/70 p-3">
+              <p className="text-lg font-bold text-text-primary tabular-nums">{trackedCount}</p>
+              <p className="text-[11px] font-semibold text-text-muted">Đang nhớ</p>
+            </div>
+            <div className="rounded-2xl bg-bg-tertiary/70 p-3">
+              <p className="text-lg font-bold text-accent-2 tabular-nums">{DEFAULT_DAILY_NEW_CARDS}</p>
+              <p className="text-[11px] font-semibold text-text-muted">Thẻ mới/ngày</p>
+            </div>
+          </div>
+          <button onClick={start} disabled={!dueEntries.length} className="btn-primary mt-6 w-full max-w-md rounded-full py-3">Bắt đầu ôn</button>
         </div>
         {suspendedEntries.length > 0 && (
-          <section className="rounded-xl border border-warning/40 bg-warning-subtle/50 p-4">
+          <section className="rounded-2xl border border-warning/40 bg-warning-subtle/50 p-4">
             <h3 className="text-sm font-bold text-text-primary">Thẻ khó đã tạm ẩn (Leech ≥ {LEECH_THRESHOLD} lần quên)</h3>
             <p className="mt-0.5 text-xs text-text-muted">Các mục quên nhiều lần được tạm dừng để tránh quá tải. Bạn có thể khôi phục khi sẵn sàng.</p>
             <div className="mt-3 space-y-2">
               {suspendedEntries.map((item) => (
-                <div key={item.id} className="flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-bg-secondary px-3 py-2">
+                <div key={item.id} className="flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-bg-secondary px-3.5 py-2.5">
                   <div className="min-w-0">
                     <p className="truncate font-hanzi font-semibold" lang="zh-Hans">{entryTitle(item)}</p>
                     <p className="truncate text-xs text-text-muted">{entryMeaning(item)}</p>
@@ -163,11 +178,11 @@ function SRSReviewScreen({ progress, onRate, onUnsuspend }) {
     const remembered = ratings.filter((rating) => ['good', 'easy'].includes(rating)).length;
     const retry = ratings.length - remembered;
     return (
-      <div className="rounded-xl border border-success bg-bg-secondary p-6 text-center shadow-sm">
-        <div className="mx-auto grid h-16 w-16 place-items-center rounded-xl bg-success-subtle h1-text">✓</div>
+      <div className="rounded-3xl border border-success/50 bg-surface p-7 text-center shadow-sm">
+        <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-success-subtle text-success h1-text">✓</div>
         <h2 className="mt-4 h2-text font-bold">Hoàn thành lượt ôn</h2>
         <p className="mt-2 text-text-muted">Đã ôn {ratings.length} mục, {remembered} mục nhớ tốt, {retry} mục cần ôn lại.</p>
-        <button onClick={() => setPhase('intro')} className="btn-primary mt-6 w-full">Xem lịch ôn</button>
+        <button onClick={() => setPhase('intro')} className="btn-primary mt-6 w-full max-w-sm rounded-full py-3">Xem lịch ôn</button>
       </div>
     );
   }
@@ -177,16 +192,16 @@ function SRSReviewScreen({ progress, onRate, onUnsuspend }) {
   const ease = Number(entry.srs.ease || 2.5).toFixed(2);
   return (
     <div>
-      <div className="mb-3 flex items-center justify-between text-sm font-bold text-text-muted"><span>Thẻ {index + 1}/{deck.length}</span><span className="tabular-nums">Lần {reps} · EF {ease} · {entry.srs.interval} ngày</span></div>
+      <div className="mb-3 flex items-center justify-between text-sm font-bold text-text-muted"><span>Thẻ {index + 1}/{deck.length}</span><span className="rounded-full bg-bg-tertiary px-2.5 py-1 text-xs tabular-nums">Lần {reps} · EF {ease} · {entry.srs.interval} ngày</span></div>
       <ProgressBar value={((index + 1) / deck.length) * 100} />
-      <div role="button" tabIndex={0} onClick={() => setFlipped((value) => !value)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') setFlipped((value) => !value); }} className="relative mt-4 flex min-h-80 flex-col items-center justify-center rounded-xl border border-border bg-bg-secondary p-7 text-center shadow-lg">
-        <span className="absolute left-4 top-4 text-xs font-bold uppercase tracking-wider text-text-muted">{flipped ? 'Mặt nghĩa' : 'Mặt chữ'}</span>
-        <SpeakButton text={isWord ? entry.word_zh : entry.examples?.[0]?.zh || entry.grammar_title_zh || entry.phrase_zh} className="absolute right-4 top-4" />
+      <div role="button" tabIndex={0} onClick={() => setFlipped((value) => !value)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') setFlipped((value) => !value); }} className="relative mt-4 flex min-h-80 flex-col items-center justify-center rounded-3xl border border-border/60 bg-surface p-7 text-center shadow-md">
+        <span className="absolute left-5 top-5 rounded-full bg-accent-subtle px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-accent">{flipped ? 'Mặt nghĩa' : 'Mặt chữ'}</span>
+        <SpeakButton text={isWord ? entry.word_zh : entry.examples?.[0]?.zh || entry.grammar_title_zh || entry.phrase_zh} className="absolute right-5 top-5" />
         {!flipped ? (
           <>
             <span className="display-text font-bold" lang="zh-Hans">{entryTitle(entry)}</span>
             {entry.pinyin && <span className="pinyin-text mt-4 text-xl font-bold text-accent-2" lang="zh-Latn">{entry.pinyin}</span>}
-            <span className="mt-6 text-sm font-bold text-text-muted">Chạm để xem nghĩa</span>
+            <span className="mt-6 rounded-full bg-bg-tertiary px-3.5 py-1 text-xs font-semibold text-text-muted">Chạm để xem nghĩa</span>
           </>
         ) : (
           <>
@@ -199,7 +214,7 @@ function SRSReviewScreen({ progress, onRate, onUnsuspend }) {
                 <span className="mt-1 text-sm text-text-muted">{entry.example_vi}</span>
               </>
             )}
-            {!isWord && entry.structure && <span className="mt-5 rounded-xl border border-border bg-bg-tertiary px-4 py-3 font-mono text-sm font-bold text-success" lang="zh-Hans">{entry.structure}</span>}
+            {!isWord && entry.structure && <span className="mt-5 rounded-2xl border border-border/60 bg-bg-tertiary px-4 py-3 font-mono text-sm font-bold text-success" lang="zh-Hans">{entry.structure}</span>}
             {!isWord && entry.examples?.[0]?.zh && (
               <>
                 <span className="mt-5 font-bold" lang="zh-Hans">{entry.examples[0].zh}</span>
@@ -211,9 +226,9 @@ function SRSReviewScreen({ progress, onRate, onUnsuspend }) {
         )}
       </div>
       {flipped && (
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {SRS_RATINGS.map((rating) => (
-            <button key={rating.id} onClick={() => rate(rating.id)} className={`rounded-lg px-3 py-3 font-bold transition hover:-translate-y-0.5 ${rating.tone}`}>
+            <button key={rating.id} onClick={() => rate(rating.id)} className={`rounded-2xl px-3 py-3 font-bold transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-xs ${rating.tone}`}>
               <kbd className="mr-2 rounded border border-current/30 px-1.5 py-0.5 text-[10px] opacity-70">{rating.shortcut}</kbd>{rating.label}
             </button>
           ))}
@@ -229,18 +244,18 @@ function NotesPanel({ progress, onSaveNote, onOpenEntry }) {
     .filter((item) => item.entry && item.note);
   if (!items.length) return <EmptyState icon="记" title="Chưa có ghi chú" text="Thêm ghi chú từ thẻ từ vựng, ngữ pháp hoặc mẫu câu." />;
   return (
-    <div className="space-y-3">
+    <div className="space-y-3.5">
       {items.map(({ entry, note }) => (
-        <article key={entry.id} className="rounded-xl border border-warning bg-bg-secondary p-4 shadow-sm">
+        <article key={entry.id} className="rounded-2xl border border-border/60 border-l-4 border-l-warning bg-surface p-5 shadow-xs">
           <div className="flex items-start justify-between gap-3">
             <button onClick={() => onOpenEntry(entry)} className="min-w-0 flex-1 text-left">
-              <p className="text-xs font-bold uppercase tracking-wider text-error">Bài {entry.bai} · {entry.type}</p>
-              <h3 className="mt-1 text-xl font-bold">{entryTitle(entry)}</h3>
-              <p className="mt-1 text-sm text-text-muted">{entryMeaning(entry)}</p>
+              <span className="rounded-full bg-warning-subtle px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-warning">Bài {entry.bai} · {entry.type}</span>
+              <h3 className="mt-2 text-xl font-bold text-text-primary">{entryTitle(entry)}</h3>
+              <p className="mt-0.5 text-sm text-text-muted">{entryMeaning(entry)}</p>
             </button>
             <NoteEditor entryId={entry.id} note={note} onSave={onSaveNote} />
           </div>
-          <p className="mt-4 rounded-xl bg-warning-subtle p-3 text-sm leading-relaxed">{note}</p>
+          <p className="mt-3.5 rounded-2xl bg-warning-subtle/80 p-3.5 text-sm leading-relaxed">{note}</p>
         </article>
       ))}
     </div>
@@ -283,12 +298,12 @@ function WeakTopicsScreen({ progress, onPractice, onOpenEntry }) {
   if (!lessons.length) return <EmptyState icon="析" title="Chưa có chủ đề yếu" text="Kết quả sẽ xuất hiện sau khi bạn luyện quiz." />;
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 rounded-xl border border-error bg-error-subtle p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-error/40 bg-error-subtle p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="font-bold">Lượt luyện theo điểm yếu</p>
           <p className="mt-1 text-sm text-text-secondary">Tạo từ {questionIds.length} câu từng trả lời chưa đúng.</p>
         </div>
-        <button onClick={() => onPractice(questionIds.slice(0, 20))} disabled={!questionIds.length} className="btn-primary inline-flex items-center justify-center gap-2"><Icon.Target className="h-4 w-4" />Ôn chủ đề yếu</button>
+        <button onClick={() => onPractice(questionIds.slice(0, 20))} disabled={!questionIds.length} className="btn-primary inline-flex items-center justify-center gap-2 rounded-full px-5"><Icon.Target className="h-4 w-4" />Ôn chủ đề yếu</button>
       </div>
       <section>
         <h2 className="text-lg font-bold">Bài cần ôn lại</h2>
@@ -296,17 +311,17 @@ function WeakTopicsScreen({ progress, onPractice, onOpenEntry }) {
           {lessons.map(([bai, count]) => {
             const attempts = Math.max(progress.baiProgress[bai]?.quizDone || 0, count);
             const percent = Math.min(100, Math.round((count / attempts) * 100));
-            return <div key={bai} className="grid grid-cols-[60px_1fr_54px] items-center gap-3 rounded-xl bg-bg-secondary p-3"><span className="font-bold">Bài {bai}</span><ProgressBar value={percent} /><span className="text-right text-sm font-bold text-error">{percent}%</span></div>;
+            return <div key={bai} className="grid grid-cols-[60px_1fr_54px] items-center gap-3 rounded-2xl border border-border/60 bg-surface p-3.5 shadow-2xs"><span className="font-bold">Bài {bai}</span><ProgressBar value={percent} /><span className="text-right text-sm font-bold text-error">{percent}%</span></div>;
           })}
         </div>
       </section>
       <section>
         <h2 className="text-lg font-bold">Từ vựng và ngữ pháp hay sai</h2>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
           {entries.map(({ entry, count }) => (
-            <button key={entry.id} onClick={() => onOpenEntry(entry)} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-bg-secondary p-3 text-left">
+            <button key={entry.id} onClick={() => onOpenEntry(entry)} className="flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-surface p-3.5 text-left shadow-2xs transition-[transform,border-color] duration-150 hover:-translate-y-0.5 hover:border-border-strong">
               <span><span className="block font-bold">{entryTitle(entry)}</span><span className="mt-1 block text-xs text-text-muted">Bài {entry.bai} · {entryMeaning(entry)}</span></span>
-              <span className="rounded-md bg-error-subtle px-2 py-1 text-xs font-bold text-error">{count}×</span>
+              <span className="rounded-full bg-error-subtle px-2.5 py-1 text-xs font-bold text-error">{count}×</span>
             </button>
           ))}
         </div>
@@ -314,11 +329,11 @@ function WeakTopicsScreen({ progress, onPractice, onOpenEntry }) {
       <section className="grid gap-5 sm:grid-cols-2">
         <div>
           <h2 className="text-lg font-bold">Dạng câu hay sai</h2>
-          <div className="mt-3 space-y-2">{types.map(([type, count]) => <div key={type} className="flex items-center justify-between rounded-xl bg-bg-secondary p-3 text-sm"><span className="font-bold">{TYPE_LABELS[type] || type}</span><span className="font-bold text-error">{count} lần</span></div>)}</div>
+          <div className="mt-3 space-y-2">{types.map(([type, count]) => <div key={type} className="flex items-center justify-between rounded-2xl border border-border/60 bg-surface p-3.5 text-sm shadow-2xs"><span className="font-bold">{TYPE_LABELS[type] || type}</span><span className="font-bold text-error">{count} lần</span></div>)}</div>
         </div>
         <div>
           <h2 className="text-lg font-bold">Tag cần củng cố</h2>
-          <div className="mt-3 flex flex-wrap gap-2">{tags.map(([tag, count]) => <span key={tag} className="rounded-xl bg-warning-subtle px-3 py-2 text-sm font-bold text-warning">{tag.replaceAll('_', ' ')} · {count}</span>)}</div>
+          <div className="mt-3 flex flex-wrap gap-2">{tags.map(([tag, count]) => <span key={tag} className="rounded-full bg-warning-subtle px-3.5 py-1.5 text-sm font-bold text-warning">{tag.replaceAll('_', ' ')} · {count}</span>)}</div>
         </div>
       </section>
     </div>

@@ -52,30 +52,30 @@ export default function BossBattleScreen({ progress, onRecord, onWin }) {
   return (
     <div className="mx-auto max-w-2xl">
       <SectionHeading eyebrow="Boss Battle" title="Thử thách tổng hợp" />
-      <div className="mb-4 grid grid-cols-2 gap-3">
+      <div className="mb-5 grid grid-cols-2 gap-3 rounded-2xl border border-border/60 bg-surface p-4 shadow-2xs">
         <div>
-          <div className="mb-1 flex justify-between text-xs font-bold"><span>Người học</span><span>{playerHp} HP</span></div>
-          <div role="progressbar" aria-label="Sinh lực người học" aria-valuemin={0} aria-valuemax={100} aria-valuenow={playerHp} className="h-3 overflow-hidden rounded-full bg-border">
-            <div className="h-full origin-left bg-success transition-transform duration-300" style={{ transform: `scaleX(${playerHp / 100})` }} />
+          <div className="mb-1.5 flex justify-between text-xs font-bold"><span>🐼 Người học</span><span className="tabular-nums text-success">{playerHp} HP</span></div>
+          <div role="progressbar" aria-label="Sinh lực người học" aria-valuemin={0} aria-valuemax={100} aria-valuenow={playerHp} className="h-3 overflow-hidden rounded-full bg-bg-tertiary">
+            <div className="h-full origin-left rounded-full bg-success transition-transform duration-300" style={{ transform: `scaleX(${playerHp / 100})` }} />
           </div>
         </div>
         <div>
-          <div className="mb-1 flex justify-between text-xs font-bold"><span>Boss</span><span>{bossHp} HP</span></div>
-          <div role="progressbar" aria-label="Sinh lực Boss" aria-valuemin={0} aria-valuemax={100} aria-valuenow={bossHp} className="h-3 overflow-hidden rounded-full bg-border">
-            <div className="h-full origin-left bg-error transition-transform duration-300" style={{ transform: `scaleX(${bossHp / 100})` }} />
+          <div className="mb-1.5 flex justify-between text-xs font-bold"><span>♛ Boss</span><span className="tabular-nums text-error">{bossHp} HP</span></div>
+          <div role="progressbar" aria-label="Sinh lực Boss" aria-valuemin={0} aria-valuemax={100} aria-valuenow={bossHp} className="h-3 overflow-hidden rounded-full bg-bg-tertiary">
+            <div className="h-full origin-left rounded-full bg-error transition-transform duration-300" style={{ transform: `scaleX(${bossHp / 100})` }} />
           </div>
         </div>
       </div>
-      <section className="rounded-xl border border-border bg-bg-secondary p-5 shadow-lg sm:p-7">
+      <section className="rounded-3xl border border-border/60 bg-surface p-5 shadow-md sm:p-7">
         <QuestionPrompt question={question} />
         {questionIsMcq(question)
           ? <McqOptions question={question} selected={selected} result={result} onSelect={(option) => { setSelected(option); submit(option, { score: option === question.correct_option ? 100 : 0, level: option === question.correct_option ? 'perfect' : 'wrong' }); }} />
           : <TypingInput question={question} value={input} onChange={setInput} onCheck={() => submit(input, gradeTyping(input, question))} result={result} />}
         {result && (
-          <div className={`mt-5 rounded-xl p-4 ${result.isCorrect ? 'bg-success-subtle' : 'bg-error-subtle'}`}>
+          <div className={`mt-5 rounded-2xl border p-4 ${result.isCorrect ? 'border-success/40 bg-success-subtle' : 'border-error/40 bg-error-subtle'}`}>
             <p className="font-bold">{result.isCorrect ? 'Đòn đánh chính xác: Boss -10 HP' : 'Boss phản công: bạn -15 HP'}</p>
             <p className="mt-2 text-sm">{question.explanation?.why_correct}</p>
-            <button onClick={next} className="btn-primary mt-4 w-full">Tiếp tục</button>
+            <button onClick={next} className="btn-primary mt-4 w-full rounded-full py-3">Tiếp tục</button>
           </div>
         )}
       </section>

@@ -57,16 +57,16 @@ export default function ExamScreen({ onRecord }) {
     return (
       <div>
         <SectionHeading eyebrow="Thi thử" title="Tạo đề theo mục tiêu" />
-        <div className="rounded-xl border border-border bg-bg-secondary p-5 shadow-sm">
+        <div className="rounded-3xl border border-border/60 bg-surface p-6 shadow-sm sm:p-7">
           <p className="font-bold">Chọn bài</p>
           <div className="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-10">
-            {LESSONS.map((bai) => <button key={bai} onClick={() => toggleBai(bai)} className={`rounded-lg py-2 font-bold ${selectedBais.includes(bai) ? 'bg-accent text-white' : 'bg-bg-tertiary text-text-muted'}`}>{bai}</button>)}
+            {LESSONS.map((bai) => <button key={bai} onClick={() => toggleBai(bai)} className={`rounded-xl py-2.5 font-bold transition-[background-color,color,transform] duration-150 active:scale-95 ${selectedBais.includes(bai) ? 'bg-accent text-white shadow-xs' : 'bg-bg-tertiary text-text-muted hover:text-text-primary'}`}>{bai}</button>)}
           </div>
           <div className="mt-5">
             <p className="font-bold">Số câu</p>
-            <div className="mt-3 flex gap-2">{[20, 30, 50].map((value) => <button key={value} onClick={() => setCount(value)} className={`rounded-lg px-5 py-2 font-bold ${count === value ? 'bg-success text-white' : 'bg-bg-tertiary'}`}>{value}</button>)}</div>
+            <div className="mt-3 flex gap-2">{[20, 30, 50].map((value) => <button key={value} onClick={() => setCount(value)} className={`rounded-full px-5 py-2 font-bold transition-[background-color,color] duration-150 ${count === value ? 'bg-success text-white shadow-xs' : 'bg-bg-tertiary text-text-secondary hover:text-text-primary'}`}>{value}</button>)}</div>
           </div>
-          <button onClick={start} disabled={!selectedBais.length} className="btn-primary mt-7 w-full">Bắt đầu thi</button>
+          <button onClick={start} disabled={!selectedBais.length} className="btn-primary mt-7 w-full rounded-full py-3">Bắt đầu thi</button>
         </div>
       </div>
     );

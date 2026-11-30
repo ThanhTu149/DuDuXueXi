@@ -128,7 +128,7 @@ export function SpeakButton({ text, lang = 'zh-CN', className = '' }) {
         if (!speak(text, lang, 0.85, () => setSpeaking(false))) setSpeaking(false);
       }}
       disabled={!text || (typeof window !== 'undefined' && !('speechSynthesis' in window))}
-      className={`icon-action grid h-8 w-8 shrink-0 place-items-center rounded-md bg-bg-tertiary text-text-secondary transition hover:text-accent disabled:opacity-40 ${className}`}
+      className={`icon-action grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-bg-tertiary text-text-secondary transition-[background-color,color,transform] duration-200 ease-out hover:bg-accent-subtle hover:text-accent active:scale-95 disabled:opacity-40 ${className}`}
       aria-label={`Đọc to ${text || ''}`}
       data-tooltip="Phát âm"
     >
@@ -142,7 +142,7 @@ export function SectionHeading({ eyebrow, title, action }) {
     <div className="mb-6 flex items-end justify-between gap-4">
       <div>
         <p className="text-[11px] font-bold uppercase tracking-widest text-accent">{eyebrow}</p>
-        <h1 className="mt-1 text-3xl font-bold text-text-primary">{title}</h1>
+        <h1 className="mt-1 font-serif text-2xl font-bold text-text-primary sm:text-3xl">{title}</h1>
       </div>
       {action}
     </div>
@@ -200,17 +200,17 @@ export function KeyboardShortcutsModal({ isOpen, onClose }) {
     ['Ctrl B', 'Đánh dấu mục đang mở'], ['Ctrl Shift D', 'Sáng / tối'], ['Esc', 'Đóng cửa sổ'],
   ];
   return (
-    <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/50 p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section ref={trapRef} role="dialog" aria-modal="true" aria-label="Phím tắt bàn phím" className="animate-modal-in max-h-[85vh] w-full max-w-md overflow-y-auto rounded-xl bg-bg-secondary p-6 shadow-lg">
+    <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/50 p-6 backdrop-blur-xs" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section ref={trapRef} role="dialog" aria-modal="true" aria-label="Phím tắt bàn phím" className="animate-modal-in max-h-[85vh] w-full max-w-md overflow-y-auto rounded-3xl border border-border/60 bg-bg-secondary p-6 shadow-xl">
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold">Phím tắt</h2>
-          <button onClick={onClose} aria-label="Đóng" className="grid h-8 w-8 place-items-center rounded bg-bg-tertiary"><Icon.X /></button>
+          <h2 className="font-serif text-xl font-bold">Phím tắt</h2>
+          <button onClick={onClose} aria-label="Đóng" className="grid h-9 w-9 place-items-center rounded-full bg-bg-tertiary text-text-muted hover:bg-border"><Icon.X /></button>
         </div>
         <div className="mt-5 space-y-2">
           {shortcuts.map(([key, label]) => (
-            <div key={key} className="flex items-center justify-between rounded-xl bg-bg-tertiary px-3 py-2">
-              <span>{label}</span>
-              <kbd className="rounded border border-border bg-bg-secondary px-2 py-1 text-xs font-bold">{key}</kbd>
+            <div key={key} className="flex items-center justify-between rounded-2xl bg-bg-tertiary/80 px-3.5 py-2.5 text-sm">
+              <span className="font-medium text-text-primary">{label}</span>
+              <kbd className="rounded-lg border border-border bg-bg-secondary px-2.5 py-1 text-xs font-bold text-text-secondary shadow-2xs">{key}</kbd>
             </div>
           ))}
         </div>
@@ -225,7 +225,7 @@ export function BookmarkButton({ entryId, bookmarks = [], onToggle }) {
     <button
       type="button"
       onClick={(event) => { event.stopPropagation(); onToggle?.(entryId); }}
-      className={`icon-action grid h-8 w-8 place-items-center rounded-md ${active ? 'bg-warning-subtle text-warning' : 'bg-bg-tertiary text-text-muted'}`}
+      className={`icon-action grid h-8 w-8 place-items-center rounded-xl transition-[background-color,color,transform] duration-200 ease-out active:scale-95 ${active ? 'bg-warning-subtle text-warning' : 'bg-bg-tertiary text-text-muted hover:bg-warning-subtle/60 hover:text-warning'}`}
       aria-label={active ? 'Bỏ đánh dấu' : 'Đánh dấu'}
       data-tooltip={active ? 'Bỏ đánh dấu' : 'Đánh dấu'}
     >
@@ -245,23 +245,23 @@ export function NoteEditor({ entryId, note = '', onSave }) {
       <button
         type="button"
         onClick={(event) => { event.stopPropagation(); setOpen(true); }}
-        className={`icon-action grid h-8 w-8 place-items-center rounded-md ${note ? 'bg-warning-subtle text-warning' : 'bg-bg-tertiary text-text-muted'}`}
+        className={`icon-action grid h-8 w-8 place-items-center rounded-xl transition-[background-color,color,transform] duration-200 ease-out active:scale-95 ${note ? 'bg-warning-subtle text-warning' : 'bg-bg-tertiary text-text-muted hover:bg-accent-subtle hover:text-accent'}`}
         aria-label="Ghi chú"
         data-tooltip="Ghi chú"
       >
         <Icon.Pen className="h-4 w-4" />
       </button>
       {open && (
-        <div className="modal-backdrop fixed inset-0 z-[110] flex items-center justify-center bg-black/50 p-4 sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
-          <section ref={trapRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Ghi chú cá nhân" className="animate-modal-in w-full max-w-lg rounded-xl bg-bg-secondary p-5 shadow-lg">
+        <div className="modal-backdrop fixed inset-0 z-[110] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
+          <section ref={trapRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Ghi chú cá nhân" className="animate-modal-in w-full max-w-lg rounded-3xl border border-border/60 bg-bg-secondary p-6 shadow-xl">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold">Ghi chú cá nhân</h2>
-              <button onClick={close} aria-label="Đóng ghi chú" className="icon-action grid h-10 w-10 place-items-center rounded-md bg-bg-tertiary text-text-muted hover:bg-border" data-tooltip="Đóng"><Icon.X /></button>
+              <h2 className="font-serif text-lg font-bold">Ghi chú cá nhân</h2>
+              <button onClick={close} aria-label="Đóng ghi chú" className="icon-action grid h-9 w-9 place-items-center rounded-full bg-bg-tertiary text-text-muted hover:bg-border" data-tooltip="Đóng"><Icon.X /></button>
             </div>
-            <textarea autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} rows={6} className="input mt-4 w-full" placeholder="Viết cách nhớ hoặc lưu ý riêng..." />
+            <textarea autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} rows={6} className="input mt-4 w-full rounded-2xl" placeholder="Viết cách nhớ hoặc lưu ý riêng..." />
             <div className="mt-4 flex gap-2">
-              <button onClick={() => { onSave?.(entryId, ''); close(); }} className="btn-secondary">Xóa</button>
-              <button onClick={() => { onSave?.(entryId, draft.trim()); close(); }} className="btn-primary ml-auto">Lưu</button>
+              <button onClick={() => { onSave?.(entryId, ''); close(); }} className="btn-secondary rounded-full px-5">Xóa</button>
+              <button onClick={() => { onSave?.(entryId, draft.trim()); close(); }} className="btn-primary ml-auto rounded-full px-6">Lưu</button>
             </div>
           </section>
         </div>
@@ -292,7 +292,7 @@ export function ClickableHanzi({ text = '', entry, onCharacter }) {
           tabIndex={index === firstHanziIndex ? 0 : -1}
           onKeyDown={onHanziKeyDown}
           onClick={(event) => { event.stopPropagation(); onCharacter?.(char, entry); }}
-          className="rounded px-0.5 hover:bg-warning-subtle hover:text-warning"
+          className="rounded-md px-0.5 transition-colors duration-150 hover:bg-warning-subtle hover:text-warning"
           title={`Xem chữ ${char}`}
         >
           {char}
@@ -306,12 +306,12 @@ export function ClickableHanzi({ text = '', entry, onCharacter }) {
 
 function EntryActions({ entry, bookmarks, onToggleBookmark, notes, onSaveNote, onEdit }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1.5">
       <SpeakButton text={entryTitle(entry)} />
       <NoteEditor entryId={entry.id} note={notes[entry.id]} onSave={onSaveNote} />
       <BookmarkButton entryId={entry.id} bookmarks={bookmarks} onToggle={onToggleBookmark} />
       {onEdit && (
-        <button type="button" onClick={() => onEdit(entry)} className="grid h-8 w-8 place-items-center rounded-md bg-bg-tertiary text-text-muted hover:text-accent" title="Sửa từ vựng" aria-label={`Sửa từ vựng ${entry.word_zh}`}>
+        <button type="button" onClick={() => onEdit(entry)} className="grid h-8 w-8 place-items-center rounded-xl bg-bg-tertiary text-text-muted transition-[background-color,color,transform] duration-200 ease-out hover:bg-accent-subtle hover:text-accent active:scale-95" title="Sửa từ vựng" aria-label={`Sửa từ vựng ${entry.word_zh}`}>
           <Icon.Pen className="h-4 w-4" />
         </button>
       )}
@@ -321,10 +321,19 @@ function EntryActions({ entry, bookmarks, onToggleBookmark, notes, onSaveNote, o
 
 function RelatedLinks({ entry, onRelated }) {
   return entry.related_words?.length ? (
-    <div className="mt-4 flex flex-wrap gap-2">
+    <div className="mt-4 flex flex-wrap items-center gap-1.5">
+      <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-text-muted">Liên quan:</span>
       {entry.related_words.map((id) => {
         const related = ALL_GLOSSARY_ENTRIES.find((item) => item.id === id);
-        return <button key={id} onClick={() => onRelated?.(id)} className="rounded-md bg-bg-tertiary px-2 py-1 text-xs font-bold hover:bg-border">{related ? entryTitle(related) : id}</button>;
+        return (
+          <button
+            key={id}
+            onClick={() => onRelated?.(id)}
+            className="rounded-full border border-border/60 bg-bg-tertiary/80 px-2.5 py-1 text-xs font-semibold text-text-secondary transition-[background-color,color,border-color] duration-150 hover:border-accent/40 hover:bg-accent-subtle hover:text-accent"
+          >
+            {related ? entryTitle(related) : id}
+          </button>
+        );
       })}
     </div>
   ) : null;
@@ -336,29 +345,39 @@ export const WordCard = memo(function WordCard({ entry, onRelated, bookmarks = [
   return (
     <article className="card">
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <h3 className="font-hanzi text-3xl font-bold" lang="zh-Hans"><ClickableHanzi text={entry.word_zh} entry={entry} onCharacter={onCharacter} /></h3>
-          <p className="pinyin-text mt-1 text-accent" lang="zh-Latn">{entry.pinyin}</p>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-baseline gap-2.5">
+            <h3 className="font-hanzi text-3xl font-bold tracking-tight text-text-primary" lang="zh-Hans">
+              <ClickableHanzi text={entry.word_zh} entry={entry} onCharacter={onCharacter} />
+            </h3>
+            <p className="pinyin-text text-[15px] font-medium text-accent" lang="zh-Latn">{entry.pinyin}</p>
+            {entry.part_of_speech && (
+              <span className="rounded-full bg-bg-tertiary px-2 py-0.5 text-[11px] font-semibold text-text-muted">{entry.part_of_speech}</span>
+            )}
+          </div>
         </div>
         <EntryActions entry={entry} bookmarks={bookmarks} onToggleBookmark={onToggleBookmark} notes={notes} onSaveNote={onSaveNote} onEdit={onEdit} />
       </div>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <p className="font-bold">{entry.meaning_vi}</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <p className="text-[16px] font-bold text-text-primary">{entry.meaning_vi}</p>
         {needsOcrCheck && <span className="rounded-full bg-warning-subtle px-2 py-0.5 text-[10px] font-semibold text-warning">Cần đối chiếu OCR</span>}
       </div>
-      {entry.meaning_en && <p className="text-sm text-text-muted">{entry.meaning_en}</p>}
+      {entry.meaning_en && <p className="mt-0.5 text-xs text-text-muted">{entry.meaning_en}</p>}
       {entry.example_zh && (
-        <div className="mt-4 rounded-xl bg-bg-tertiary p-3">
+        <div className="mt-3.5 rounded-2xl border border-border/50 bg-bg-tertiary/65 p-3.5">
           <div className="flex items-start justify-between gap-2">
-            <p className="font-hanzi font-bold" lang="zh-Hans">{entry.example_zh}</p>
-            {isAiExample && <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-text-muted">Ví dụ AI</span>}
+            <p className="font-hanzi text-[16px] font-semibold leading-relaxed text-text-primary" lang="zh-Hans">{entry.example_zh}</p>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {isAiExample && <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-text-muted">Ví dụ AI</span>}
+              <SpeakButton text={entry.example_zh} className="h-7 w-7 bg-surface/80" />
+            </div>
           </div>
-          <p className="pinyin-text text-sm text-success" lang="zh-Latn">{entry.example_pinyin}</p>
-          <p className="text-sm text-text-muted">{entry.example_vi}</p>
+          <p className="pinyin-text mt-1 text-xs font-medium text-success" lang="zh-Latn">{entry.example_pinyin}</p>
+          <p className="mt-0.5 text-sm text-text-secondary">{entry.example_vi}</p>
         </div>
       )}
       <RelatedLinks entry={entry} onRelated={onRelated} />
-      {notes[entry.id] && <div className="mt-4 flex gap-2 rounded-xl bg-warning-subtle p-3 text-sm"><Icon.Pen className="mt-0.5 h-4 w-4 shrink-0 text-warning" /><p>{notes[entry.id]}</p></div>}
+      {notes[entry.id] && <div className="mt-3.5 flex gap-2 rounded-2xl border border-warning/30 bg-warning-subtle/80 p-3 text-sm"><Icon.Pen className="mt-0.5 h-4 w-4 shrink-0 text-warning" /><p>{notes[entry.id]}</p></div>}
     </article>
   );
 });
@@ -368,21 +387,30 @@ export function GrammarCard({ entry, onRelated, bookmarks = [], onToggleBookmark
     <article className="card">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="font-hanzi text-xl font-bold" lang="zh-Hans"><ClickableHanzi text={entry.grammar_title_zh} entry={entry} onCharacter={onCharacter} /></h3>
-          <p className="text-accent">{entry.grammar_title_vi}</p>
+          <span className="mb-1 inline-block rounded-full bg-accent-subtle px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent">Ngữ pháp · Bài {entry.bai}</span>
+          <h3 className="font-hanzi text-xl font-bold text-text-primary" lang="zh-Hans"><ClickableHanzi text={entry.grammar_title_zh} entry={entry} onCharacter={onCharacter} /></h3>
+          <p className="mt-0.5 font-medium text-accent">{entry.grammar_title_vi}</p>
         </div>
         <EntryActions entry={entry} bookmarks={bookmarks} onToggleBookmark={onToggleBookmark} notes={notes} onSaveNote={onSaveNote} />
       </div>
-      {entry.structure && <pre className="mt-4 overflow-x-auto rounded-xl border border-border bg-bg-tertiary p-3 text-sm text-accent" lang="zh-Hans">{entry.structure}</pre>}
-      <p className="mt-4 text-text-secondary">{entry.explanation_vi}</p>
-      {(entry.examples || []).map((example, index) => (
-        <div key={index} className="mt-3 border-l-2 border-warning pl-3">
-          <p className="font-hanzi font-bold" lang="zh-Hans">{example.zh}</p>
-          <p className="pinyin-text text-sm text-success" lang="zh-Latn">{example.pinyin}</p>
-          <p className="text-sm text-text-muted">{example.vi}</p>
+      {entry.structure && <pre className="mt-3.5 overflow-x-auto rounded-2xl border border-accent/25 bg-accent-subtle/60 px-4 py-3 text-sm font-semibold text-accent" lang="zh-Hans">{entry.structure}</pre>}
+      <p className="mt-3.5 text-sm leading-relaxed text-text-secondary">{entry.explanation_vi}</p>
+      {(entry.examples || []).length > 0 && (
+        <div className="mt-3.5 space-y-2.5">
+          {(entry.examples || []).map((example, index) => (
+            <div key={index} className="rounded-2xl border border-border/50 bg-bg-tertiary/60 p-3.5">
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-hanzi text-[15px] font-bold text-text-primary" lang="zh-Hans">{example.zh}</p>
+                {example.zh && <SpeakButton text={example.zh} className="h-7 w-7 bg-surface/80" />}
+              </div>
+              <p className="pinyin-text mt-1 text-xs font-medium text-success" lang="zh-Latn">{example.pinyin}</p>
+              <p className="mt-0.5 text-sm text-text-secondary">{example.vi}</p>
+            </div>
+          ))}
         </div>
-      ))}
+      )}
       <RelatedLinks entry={entry} onRelated={onRelated} />
+      {notes[entry.id] && <div className="mt-3.5 flex gap-2 rounded-2xl border border-warning/30 bg-warning-subtle/80 p-3 text-sm"><Icon.Pen className="mt-0.5 h-4 w-4 shrink-0 text-warning" /><p>{notes[entry.id]}</p></div>}
     </article>
   );
 }
@@ -392,14 +420,15 @@ export function PhraseCard({ entry, onRelated, bookmarks = [], onToggleBookmark,
     <article className="card">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="font-hanzi text-2xl font-bold" lang="zh-Hans"><ClickableHanzi text={entry.phrase_zh} entry={entry} onCharacter={onCharacter} /></h3>
-          <p className="pinyin-text text-accent" lang="zh-Latn">{entry.pinyin}</p>
+          <h3 className="font-hanzi text-2xl font-bold text-text-primary" lang="zh-Hans"><ClickableHanzi text={entry.phrase_zh} entry={entry} onCharacter={onCharacter} /></h3>
+          <p className="pinyin-text mt-0.5 text-sm text-accent" lang="zh-Latn">{entry.pinyin}</p>
         </div>
         <EntryActions entry={entry} bookmarks={bookmarks} onToggleBookmark={onToggleBookmark} notes={notes} onSaveNote={onSaveNote} />
       </div>
-      <p className="mt-4 font-bold">{entry.meaning_vi}</p>
-      <p className="mt-2 text-sm text-text-muted">{entry.usage_note}</p>
+      <p className="mt-3 text-[16px] font-bold text-text-primary">{entry.meaning_vi}</p>
+      {entry.usage_note && <p className="mt-2 rounded-2xl border border-border/50 bg-bg-tertiary/60 p-3 text-sm text-text-secondary">{entry.usage_note}</p>}
       <RelatedLinks entry={entry} onRelated={onRelated} />
+      {notes[entry.id] && <div className="mt-3.5 flex gap-2 rounded-2xl border border-warning/30 bg-warning-subtle/80 p-3 text-sm"><Icon.Pen className="mt-0.5 h-4 w-4 shrink-0 text-warning" /><p>{notes[entry.id]}</p></div>}
     </article>
   );
 }
@@ -444,47 +473,60 @@ export function FlashcardMode({ entries, title }) {
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   if (!entries.length) return <EmptyState mascot="panda" title="Trống" text="Không có từ nào để luyện." />;
-  const entry = entries[index % entries.length];
+  const safeIndex = index % entries.length;
+  const entry = entries[safeIndex];
   const next = () => { setFlipped(false); setIndex((i) => (i + 1) % entries.length); };
   const prev = () => { setFlipped(false); setIndex((i) => (i - 1 + entries.length) % entries.length); };
 
   return (
     <div className="mx-auto max-w-md pb-10 text-center">
-      <h3 className="mb-4 font-bold uppercase tracking-widest text-text-muted">{title} - {(index % entries.length) + 1}/{entries.length}</h3>
+      <div className="mb-3 flex items-center justify-between text-xs font-bold uppercase tracking-widest text-text-muted">
+        <span>{title}</span>
+        <span className="rounded-full bg-bg-tertiary px-2.5 py-1 text-text-secondary tabular-nums">{safeIndex + 1} / {entries.length}</span>
+      </div>
+      <ProgressBar value={((safeIndex + 1) / entries.length) * 100} className="mb-5 h-1.5" label={`Tiến độ thẻ ${safeIndex + 1} trên ${entries.length}`} />
       <button type="button" onClick={() => setFlipped(!flipped)} className={`flip-card group ${flipped ? 'flipped' : ''}`} aria-label={flipped ? 'Xem mặt chữ Hán' : 'Xem nghĩa của thẻ'}>
         <span className="flip-card-inner">
           <span className="flip-card-face flip-card-front">
+            <span className="mb-3 rounded-full bg-accent-subtle px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-accent">Mặt chữ</span>
             <span className="font-hanzi text-5xl font-bold text-text-primary">{entry.word_zh || entry.grammar_title_zh || entry.phrase_zh}</span>
-            {entry.pinyin && <span className="pinyin-text mt-4 text-xl text-text-muted">{entry.pinyin}</span>}
-            <span className="mt-4 text-sm text-text-secondary opacity-0 transition-opacity group-hover:opacity-100">Chạm để lật</span>
+            {entry.pinyin && <span className="pinyin-text mt-4 text-xl text-accent">{entry.pinyin}</span>}
+            <span className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-bg-tertiary px-3 py-1 text-xs font-medium text-text-secondary">Chạm để lật thẻ</span>
           </span>
           <span className="flip-card-face flip-card-back">
-            <span className="text-2xl font-bold">{entry.meaning_vi || entry.grammar_title_vi || entry.usage_note}</span>
-            {entry.meaning_en && <span className="mt-2 text-sm italic text-text-muted">{entry.meaning_en}</span>}
+            <span className="mb-2 rounded-full bg-accent-2-subtle px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-accent-2">Nghĩa tiếng Việt</span>
+            <span className="text-2xl font-bold text-text-primary">{entry.meaning_vi || entry.grammar_title_vi || entry.usage_note}</span>
+            {entry.meaning_en && <span className="mt-1.5 text-sm italic text-text-muted">{entry.meaning_en}</span>}
             {entry.example_zh && (
-              <span className="mt-6 block border-t border-border pt-4 text-left">
-                <span className="font-hanzi block text-lg font-medium">{entry.example_zh}</span>
-                <span className="pinyin-text block text-sm text-success">{entry.example_pinyin}</span>
-                <span className="mt-2 block text-sm text-text-secondary">{entry.example_vi}</span>
+              <span className="mt-5 block w-full rounded-2xl bg-bg-tertiary/70 p-3.5 text-left">
+                <span className="font-hanzi block text-base font-semibold text-text-primary">{entry.example_zh}</span>
+                <span className="pinyin-text mt-0.5 block text-xs text-success">{entry.example_pinyin}</span>
+                <span className="mt-1 block text-xs text-text-secondary">{entry.example_vi}</span>
               </span>
             )}
           </span>
         </span>
       </button>
-      <div className="mt-8 flex justify-center gap-4">
-        <button onClick={prev} aria-label="Thẻ trước" className="grid h-12 w-12 place-items-center rounded-full border border-border bg-bg-secondary transition hover:bg-bg-tertiary"><Icon.ChevronLeft className="h-6 w-6" /></button>
-        <button onClick={next} aria-label="Thẻ tiếp theo" className="grid h-12 w-12 place-items-center rounded-full border border-border bg-bg-secondary transition hover:bg-bg-tertiary"><Icon.ChevronRight className="h-6 w-6" /></button>
+      <div className="mt-6 flex items-center justify-center gap-3">
+        <button onClick={prev} aria-label="Thẻ trước" className="grid h-12 w-12 place-items-center rounded-full border border-border/70 bg-surface shadow-xs transition-[transform,background-color,border-color] duration-200 ease-out hover:border-border-strong hover:bg-bg-tertiary active:scale-95"><Icon.ChevronLeft className="h-5 w-5" /></button>
+        <SpeakButton text={entry.word_zh || entry.grammar_title_zh || entry.phrase_zh} className="h-12 w-12 rounded-full border border-border/70 bg-surface shadow-xs" />
+        <button onClick={next} aria-label="Thẻ tiếp theo" className="grid h-12 w-12 place-items-center rounded-full border border-border/70 bg-surface shadow-xs transition-[transform,background-color,border-color] duration-200 ease-out hover:border-border-strong hover:bg-bg-tertiary active:scale-95"><Icon.ChevronRight className="h-5 w-5" /></button>
       </div>
     </div>
   );
 }
 
 export function StatBox({ label, value, tone }) {
-  const tones = { mint: 'bg-success-subtle text-success', rose: 'bg-error-subtle text-error', amber: 'bg-warning-subtle text-warning', sky: 'bg-accent-2-subtle text-accent-2' };
+  const tones = {
+    mint: 'border-success/20 bg-success-subtle text-success',
+    rose: 'border-error/20 bg-error-subtle text-error',
+    amber: 'border-warning/20 bg-warning-subtle text-warning',
+    sky: 'border-accent-2/20 bg-accent-2-subtle text-accent-2',
+  };
   return (
-    <div className={`rounded-xl p-4 text-center ${tones[tone]}`}>
-      <p className="h2-text font-bold">{value}</p>
-      <p className="mt-1 text-xs font-bold uppercase tracking-wider opacity-70">{label}</p>
+    <div className={`rounded-2xl border p-4 text-center shadow-xs ${tones[tone] || 'border-border/60 bg-surface text-text-primary'}`}>
+      <p className="h2-text font-bold tabular-nums">{value}</p>
+      <p className="mt-1 text-xs font-bold uppercase tracking-wider opacity-75">{label}</p>
     </div>
   );
 }
@@ -558,9 +600,9 @@ export function GlossaryModal({ entry, onClose, onOpenEntry, bookmarks = [], onT
   if (!entry) return null;
   const openRelated = (id) => { const target = ALL_GLOSSARY_ENTRIES.find((item) => item.id === id); if (target) onOpenEntry(target); };
   return (
-    <div className="modal-backdrop fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 p-0 sm:items-center sm:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="animate-modal-in max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-t-xl bg-bg-primary p-4 shadow-lg sm:rounded-xl sm:p-6" ref={trapRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Chi tiết mục từ">
-        <div className="mb-4 flex items-center justify-between gap-3"><p className="text-xs font-bold uppercase tracking-wider text-text-muted">Bài {entry.bai} · {entry.type}</p><button onClick={onClose} className="icon-action grid h-10 w-10 place-items-center rounded-xl bg-bg-secondary text-text-muted shadow-sm" aria-label="Đóng" data-tooltip="Đóng"><Icon.X /></button></div>
+    <div className="modal-backdrop fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 p-0 backdrop-blur-xs sm:items-center sm:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="animate-modal-in max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-t-3xl border border-border/60 bg-bg-primary p-4 shadow-xl sm:rounded-3xl sm:p-6" ref={trapRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Chi tiết mục từ">
+        <div className="mb-4 flex items-center justify-between gap-3"><span className="rounded-full bg-accent-subtle px-3 py-1 text-xs font-bold uppercase tracking-wider text-accent">Bài {entry.bai} · {entry.type}</span><button onClick={onClose} className="icon-action grid h-9 w-9 place-items-center rounded-full bg-bg-secondary text-text-muted shadow-xs hover:bg-bg-tertiary" aria-label="Đóng" data-tooltip="Đóng"><Icon.X /></button></div>
         {entry.type === 'word' && <WordCard entry={entry} onRelated={openRelated} bookmarks={bookmarks} onToggleBookmark={onToggleBookmark} notes={notes} onSaveNote={onSaveNote} onCharacter={onCharacter} onEdit={onEditWord} />}
         {entry.type === 'grammar' && <GrammarCard entry={entry} onRelated={openRelated} bookmarks={bookmarks} onToggleBookmark={onToggleBookmark} notes={notes} onSaveNote={onSaveNote} onCharacter={onCharacter} />}
         {entry.type === 'phrase' && <PhraseCard entry={entry} onRelated={openRelated} bookmarks={bookmarks} onToggleBookmark={onToggleBookmark} notes={notes} onSaveNote={onSaveNote} onCharacter={onCharacter} />}
