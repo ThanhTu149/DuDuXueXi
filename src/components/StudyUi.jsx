@@ -150,7 +150,8 @@ export function SectionHeading({ eyebrow, title, action }) {
   );
 }
 
-export function BottomNav({ screen, onNavigate, isVip = false }) {
+export function BottomNav({ screen, onNavigate, isVip = false, effectiveTheme = 'light' }) {
+  const isDark = effectiveTheme === 'dark';
   return (
     <nav aria-label="Điều hướng nhanh" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-border/60 bg-surface/95 p-1.5 backdrop-blur-md lg:hidden">
       {NAV_ITEMS.map((item) => (
@@ -160,7 +161,7 @@ export function BottomNav({ screen, onNavigate, isVip = false }) {
           aria-current={screen === item.id ? 'page' : undefined}
           className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10.5px] font-medium transition-[background-color,color] duration-200 ease-out ${screen === item.id ? 'bg-accent-subtle text-accent font-semibold' : 'text-text-muted'}`}
         >
-          <NavDuotoneIcon id={item.id} isVip={isVip} size="sm" />
+          <NavDuotoneIcon id={item.id} isVip={isVip} isDark={isDark} size="sm" />
           <span className="truncate">{item.label}</span>
         </button>
       ))}

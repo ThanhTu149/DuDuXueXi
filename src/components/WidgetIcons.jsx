@@ -268,6 +268,26 @@ export function ShieldCheckIcon({ className = 'h-3.5 w-3.5' }) {
   );
 }
 
+export function LogInIcon({ className = 'h-4 w-4' }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path d="M15 3H18.5C19.6 3 20.5 3.9 20.5 5V19C20.5 20.1 19.6 21 18.5 21H15" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+      <path d="M10.5 16.5L15 12L10.5 7.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M15 12H4" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function LogOutIcon({ className = 'h-4 w-4' }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path d="M9 21H5.5C4.4 21 3.5 20.1 3.5 19V5C3.5 3.9 4.4 3 5.5 3H9" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+      <path d="M15.5 16.5L20 12L15.5 7.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M20 12H9" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 const NAV_TONES = {
   home: {
     free: 'bg-[#E6F5EC] text-[#2B7A4B] dark:bg-[#1A3124] dark:text-[#74C693]',
@@ -327,9 +347,13 @@ const NAV_TONES = {
   },
 };
 
-export function NavDuotoneIcon({ id, isVip = false, size = 'md' }) {
+export function NavDuotoneIcon({ id, isVip = false, isDark = false, size = 'md' }) {
   const palette = NAV_TONES[id] || NAV_TONES.home;
-  const toneClass = isVip ? palette.vip : palette.free;
+  const toneClass = isVip
+    ? isDark
+      ? palette.vip
+      : `${palette.free} ring-1 ring-[#E2C278]`
+    : palette.free;
   const wrapClass = size === 'sm' ? 'h-6 w-6 rounded-full' : 'h-7 w-7 rounded-full';
   const svgClass = size === 'sm' ? 'h-3.5 w-3.5' : 'h-[15px] w-[15px]';
 

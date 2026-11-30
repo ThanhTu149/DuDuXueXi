@@ -182,32 +182,16 @@ function PenguinProfileAvatar({ className = '' }) {
   );
 }
 
-function ProfileCoverArt({ isVip = false }) {
+function ProfileCoverArt({ effectiveTheme = 'light' }) {
+  const isDark = effectiveTheme === 'dark';
   return (
     <>
-      {isVip ? (
-        <img
-          src="/images/hero-panda-banner-dark.webp"
-          alt=""
-          aria-hidden="true"
-          className="absolute inset-0 block h-full w-full object-cover object-[center_42%]"
-        />
-      ) : (
-        <>
-          <img
-            src="/images/hero-panda-banner.webp"
-            alt=""
-            aria-hidden="true"
-            className="absolute inset-0 block h-full w-full object-cover object-[center_42%] dark:hidden"
-          />
-          <img
-            src="/images/hero-panda-banner-dark.webp"
-            alt=""
-            aria-hidden="true"
-            className="absolute inset-0 hidden h-full w-full object-cover object-[center_42%] dark:block"
-          />
-        </>
-      )}
+      <img
+        src={isDark ? '/images/hero-panda-banner-dark.webp' : '/images/hero-panda-banner.webp'}
+        alt=""
+        aria-hidden="true"
+        className="absolute inset-0 block h-full w-full object-cover object-[center_42%]"
+      />
       <div
         aria-hidden="true"
         className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-black/10"
@@ -361,7 +345,7 @@ export default function Dashboard({ progress, onImport, onThemeChange, onColorTh
   return (
     <div className="space-y-5">
       <section className="overflow-hidden rounded-3xl border border-border/60 bg-surface shadow-sm">
-        <div className="relative h-[184px] overflow-hidden sm:h-[200px]"><ProfileCoverArt isVip={isVip} /></div>
+        <div className="relative h-[184px] overflow-hidden sm:h-[200px]"><ProfileCoverArt effectiveTheme={effectiveTheme} /></div>
         <div className="relative px-6 pb-6">
           <div className="-mt-[60px] flex items-end justify-between gap-4">
             <div className="h-[116px] w-[116px] overflow-hidden rounded-full border-4 border-bg-secondary bg-bg-secondary shadow-md transition-transform duration-200 hover:rotate-[3deg]"><PenguinProfileAvatar className="h-full w-full" /></div>

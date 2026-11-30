@@ -262,8 +262,65 @@ html { -webkit-tap-highlight-color: transparent; }
     --accent-glow: rgba(117, 183, 196, 0.28);
   }
 
-  /* -- DuDuVip · Imperial Jade & Champagne Gold full-app theme ---------- */
-  :root[data-vip="true"],
+  /* -- DuDuVip · Imperial Pearl & Royal Gold (LIGHT edition) ------------ */
+  :root[data-vip="true"] {
+    color-scheme: light;
+
+    --bg-primary: #FBF7EE;
+    --bg-secondary: #FFFFFF;
+    --bg-tertiary: #F4EDE0;
+    --bg-primary-rgb: 251 247 238;
+    --bg-secondary-rgb: 255 255 255;
+    --bg-tertiary-rgb: 244 237 224;
+
+    --text-primary: #16291F;
+    --text-secondary: #41584B;
+    --text-muted: #62756A;
+
+    --border: #E5D6B5;
+    --border-strong: #D4B46A;
+    --border-rgb: 229 214 181;
+    --border-strong-rgb: 212 180 106;
+
+    --accent: #1D5B3A;
+    --accent-hover: #14462B;
+    --accent-subtle: #FDF4DC;
+    --accent-2: #A67312;
+    --accent-2-hover: #8C5E0C;
+    --accent-2-subtle: #FEF6E2;
+
+    --accent-rgb: 29 91 58;
+    --accent-subtle-rgb: 253 244 220;
+    --accent-2-rgb: 166 115 18;
+    --accent-2-subtle-rgb: 254 246 226;
+
+    --warm: #C48B1E;
+    --warm-subtle: #FDF3D7;
+
+    --accent-purple: #6F45B8;
+    --accent-purple-subtle: #F4EEFC;
+    --accent-orange: #D16842;
+    --accent-orange-subtle: #FDF0E9;
+    --accent-blue: #2F6FA8;
+    --accent-blue-subtle: #EBF3FB;
+
+    --success: #216E45;
+    --success-subtle: #E8F6EE;
+    --error: #B83F39;
+    --error-subtle: #FDEEEC;
+    --warning: #9C6B0F;
+    --warning-subtle: #FDF3D7;
+
+    --on-accent: #FFFFFF;
+    --accent-glow: rgba(196, 139, 30, 0.28);
+
+    --shadow-xs: 0 1px 3px rgba(138, 96, 16, 0.08);
+    --shadow-sm: 0 6px 20px -4px rgba(154, 108, 22, 0.11), 0 0 0 1px rgba(212, 180, 106, 0.22);
+    --shadow-md: 0 12px 30px -4px rgba(154, 108, 22, 0.16), 0 0 0 1px rgba(212, 180, 106, 0.32);
+    --shadow-lg: 0 18px 44px -6px rgba(138, 96, 16, 0.2);
+  }
+
+  /* -- DuDuVip · Imperial Jade & Champagne Gold (DARK edition) ---------- */
   .dark[data-vip="true"] {
     color-scheme: dark;
 

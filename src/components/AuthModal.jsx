@@ -120,7 +120,7 @@ export default function AuthModal({ isOpen, initialMode = 'login', onClose, onAu
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0E1A13]/45 via-transparent to-[#0B1510]/92"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0E1A13]/40 via-[#0E1A13]/20 to-[#0B1510]/95"
           />
 
           <div className="relative z-10 inline-flex w-fit items-center gap-2 rounded-full bg-white/95 py-1.5 pl-1.5 pr-3.5 text-[#1B2820] shadow-md">
@@ -135,7 +135,7 @@ export default function AuthModal({ isOpen, initialMode = 'login', onClose, onAu
             </span>
           </div>
 
-          <div className="relative z-10 rounded-2xl border border-white/15 bg-[#0F1C15]/82 p-4 backdrop-blur-md">
+          <div className="relative z-10 rounded-2xl border border-white/15 bg-[#0F1C15]/90 p-4 shadow-lg backdrop-blur-md">
             <span className="inline-flex items-center gap-1 rounded-full bg-[#F2C55C] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#132119]">
               <SparkBadgeIcon className="h-3 w-3" />
               <span>Đồng bộ đa thiết bị · Học mọi lúc</span>

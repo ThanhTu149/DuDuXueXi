@@ -52,7 +52,7 @@ function readCachedWeather() {
   }
 }
 
-function ChinaWeatherWidget({ isVip }) {
+function ChinaWeatherWidget({ isVip, isVipLight = false }) {
   const [selectedId, setSelectedId] = useState('beijing');
   const [liveMap, setLiveMap] = useState(() => readCachedWeather() || {});
   const [chinaClock, setChinaClock] = useState(() => formatChinaTime());
@@ -122,7 +122,9 @@ function ChinaWeatherWidget({ isVip }) {
       className={`flex flex-col justify-between overflow-hidden rounded-3xl border p-4 shadow-sm transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:shadow-md sm:p-5 ${
         isVip
           ? 'border-[#C99B42]/45 bg-[#132119] text-[#F5EFE2]'
-          : 'border-border/60 bg-surface text-text-primary'
+          : isVipLight
+            ? 'border-[#DFC487] bg-[#FFFDF7] text-text-primary'
+            : 'border-border/60 bg-surface text-text-primary'
       }`}
     >
       <div>
@@ -252,7 +254,7 @@ function ChinaWeatherWidget({ isVip }) {
   );
 }
 
-function PandaMotivationWidget({ isVip }) {
+function PandaMotivationWidget({ isVip, isVipLight = false }) {
   const [index, setIndex] = useState(() => Math.floor(Math.random() * PANDA_MOTIVATIONS.length));
   const [speaking, setSpeaking] = useState(false);
   const quote = PANDA_MOTIVATIONS[index % PANDA_MOTIVATIONS.length];
@@ -278,7 +280,9 @@ function PandaMotivationWidget({ isVip }) {
       className={`flex flex-col justify-between overflow-hidden rounded-3xl border p-4 shadow-sm transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:shadow-md sm:p-5 ${
         isVip
           ? 'border-[#C99B42]/45 bg-[#132119] text-[#F5EFE2]'
-          : 'border-[#E8DFD1] bg-[#FFFBF5] text-text-primary dark:border-border/60 dark:bg-surface'
+          : isVipLight
+            ? 'border-[#DFC487] bg-[#FFFDF7] text-text-primary'
+            : 'border-[#E8DFD1] bg-[#FFFBF5] text-text-primary dark:border-border/60 dark:bg-surface'
       }`}
     >
       <div>
@@ -385,7 +389,7 @@ function buildQuickQuizQuestion(pool, excludeZh = '') {
   return { target: picked, options };
 }
 
-function QuickQuizWidget({ isVip }) {
+function QuickQuizWidget({ isVip, isVipLight = false }) {
   const pool = useMemo(() => {
     const words = (ALL_GLOSSARY_ENTRIES || [])
       .filter((e) => e.type === 'word' && e.word_zh && e.meaning_vi && e.word_zh.length <= 5)
@@ -428,7 +432,9 @@ function QuickQuizWidget({ isVip }) {
       className={`overflow-hidden rounded-3xl border p-4 shadow-sm transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:shadow-md sm:p-5 ${
         isVip
           ? 'border-[#C99B42]/45 bg-[#132119] text-[#F5EFE2]'
-          : 'border-border/60 bg-surface text-text-primary'
+          : isVipLight
+            ? 'border-[#DFC487] bg-[#FFFDF7] text-text-primary'
+            : 'border-border/60 bg-surface text-text-primary'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -558,7 +564,7 @@ function QuickQuizWidget({ isVip }) {
   );
 }
 
-function GenZSlangWidget({ isVip }) {
+function GenZSlangWidget({ isVip, isVipLight = false }) {
   const [spicyMode, setSpicyMode] = useState(false);
   const [chillIndex, setChillIndex] = useState(0);
   const [spicyIndex, setSpicyIndex] = useState(0);
@@ -593,7 +599,9 @@ function GenZSlangWidget({ isVip }) {
           ? 'border-[#C99B42]/55 bg-[#132119] text-[#F5EFE2] shadow-md'
           : isVip
             ? 'border-[#C99B42]/45 bg-[#132119] text-[#F5EFE2]'
-            : 'border-[#E9DFD3] bg-[#FFFBF5] text-text-primary dark:border-border/60 dark:bg-surface'
+            : isVipLight
+              ? 'border-[#DFC487] bg-[#FFFDF7] text-text-primary'
+              : 'border-[#E9DFD3] bg-[#FFFBF5] text-text-primary dark:border-border/60 dark:bg-surface'
       }`}
     >
       {/* Top Bar */}
@@ -826,12 +834,14 @@ function GenZSlangWidget({ isVip }) {
   );
 }
 
-export default function LivingWidgetsSection({ isVip = false, onToggleVip = null }) {
+export default function LivingWidgetsSection({ isVip = false, isDark = false, onToggleVip = null }) {
+  const isVipDark = isVip && isDark;
+  const isVipLight = isVip && !isDark;
   return (
     <section className="space-y-4" aria-label="Góc sống động cùng DuDu">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="font-serif text-[18px] font-semibold text-text-primary">Góc sống động cùng DuDu</h2>
+          <h2 className="font-serif text-[18px] font-bold text-text-primary">Góc sống động cùng DuDu</h2>
           <p className="text-xs text-text-muted">Thời tiết Trung Quốc, lời nhắn Gấu Trúc, đố nhanh 10s & tiếng lóng Gen Z mỗi ngày.</p>
         </div>
         {onToggleVip && (
@@ -839,29 +849,31 @@ export default function LivingWidgetsSection({ isVip = false, onToggleVip = null
             type="button"
             onClick={onToggleVip}
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-[background-color,border-color,color,transform] duration-200 active:scale-95 ${
-              isVip
+              isVipDark
                 ? 'border-[#C99B42] bg-[#132119] text-[#F2C55C] shadow-xs hover:bg-[#1B2F24]'
-                : 'border-border/70 bg-surface text-text-secondary hover:border-[#C99B42]/60 hover:text-text-primary'
+                : isVipLight
+                  ? 'border-[#DFC078] bg-[#FDF4DC] text-[#8F600D] shadow-xs hover:bg-[#FCEAC0]'
+                  : 'border-border/70 bg-surface text-text-secondary hover:border-[#C99B42]/60 hover:text-text-primary'
             }`}
-            title="Chuyển xem giao diện DuDu Free và DuDuVip Ngọc Lục Bảo"
+            title="Chuyển xem giao diện DuDu Free và DuDuVip"
           >
-            <CrownIcon className={`h-3.5 w-3.5 ${isVip ? 'text-[#F2C55C]' : 'text-[#C68B3E]'}`} />
-            <span>{isVip ? 'DuDuVip đang bật' : 'Thử giao diện DuDuVip'}</span>
+            <CrownIcon className={`h-3.5 w-3.5 ${isVipDark ? 'text-[#F2C55C]' : 'text-[#C48B1E]'}`} />
+            <span>{isVip ? (isDark ? 'DuDuVip Tối đang bật' : 'DuDuVip Sáng đang bật') : 'Thử giao diện DuDuVip'}</span>
           </button>
         )}
       </div>
 
       {/* Row 1: China Weather + Panda Motivation */}
       <div className="grid gap-4 md:grid-cols-2">
-        <ChinaWeatherWidget isVip={isVip} />
-        <PandaMotivationWidget isVip={isVip} />
+        <ChinaWeatherWidget isVip={isVipDark} isVipLight={isVipLight} />
+        <PandaMotivationWidget isVip={isVipDark} isVipLight={isVipLight} />
       </div>
 
       {/* Row 2: 10s Quick Quiz with 2-State Panda */}
-      <QuickQuizWidget isVip={isVip} />
+      <QuickQuizWidget isVip={isVipDark} isVipLight={isVipLight} />
 
       {/* Row 3: Gen Z Chinese Slang & Spicy Mode */}
-      <GenZSlangWidget isVip={isVip} />
+      <GenZSlangWidget isVip={isVipDark} isVipLight={isVipLight} />
     </section>
   );
 }

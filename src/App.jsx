@@ -15,6 +15,7 @@ import {
   getCloudState,
   initCloudSession,
   queueProgressCloudSync,
+  signOutAccount,
   subscribeCloudState,
   syncAllWithCloud,
   syncCourseToCloud,
@@ -836,6 +837,14 @@ export default function App() {
   };
 
   const openAuth = (mode = 'login') => setAuthModal({ open: true, mode });
+  const handleSignOut = async () => {
+    try {
+      await signOutAccount();
+      setToast({ icon: '✓', title: 'Đã đăng xuất', description: 'Tài khoản của bạn đã đăng xuất an toàn.' });
+    } catch (cause) {
+      setToast({ icon: '!', title: 'Chưa đăng xuất được', description: cause?.message || 'Vui lòng thử lại.' });
+    }
+  };
   const currentLessonContext = useMemo(() => {
     const g = GLOSSARY[currentBai];
     return {
@@ -872,7 +881,7 @@ export default function App() {
   } else if (!LESSONS.length && screen !== 'dashboard') {
     content = <div className="rounded-md border border-border bg-bg-secondary p-8 text-center"><h1 className="font-serif text-xl font-semibold">{activeCourse?.name || 'Khóa học'} chưa có bài học</h1><p className="mt-2 text-sm text-text-secondary">Nhập tài liệu để bắt đầu tạo nội dung.</p><button onClick={() => { setTargetCourseId(activeCourseId); setScreen('import-document'); }} className="btn-primary mt-5">Nhập tài liệu</button></div>;
   } else if (screen === 'home') {
-    content = <HomeScreen progress={progress} courseName={activeCourse?.name || 'Hán Ngữ Tập 2'} onOpenLesson={(bai) => { setCurrentBai(bai); setScreen('learn'); }} onNavigate={navigate} isVip={isVip} onToggleVip={toggleVip} onOpenVip={() => setVipModalOpen(true)} />;
+    content = <HomeScreen progress={progress} courseName={activeCourse?.name || 'Hán Ngữ Tập 2'} onOpenLesson={(bai) => { setCurrentBai(bai); setScreen('learn'); }} onNavigate={navigate} isVip={isVip} effectiveTheme={effectiveTheme} onToggleVip={toggleVip} onOpenVip={() => setVipModalOpen(true)} />;
   } else if (screen === 'learn') {
     content = <LearnScreen bai={currentBai} progress={progress} unlockedBai={progress.unlockedBai} bookmarks={progress.bookmarks} notes={progress.notes} onToggleBookmark={toggleBookmark} onSaveNote={saveNote} onLessonRead={addLessonToSrs} onStartQuiz={startLessonQuiz} onStartCustomQuiz={startCustomQuiz} onOpenEntry={setGlossaryEntry} onCharacter={openCharacter} onStartPlaylist={startPlaylist} onChangeBai={setCurrentBai} wordOverrides={wordOverrides} onEditWord={wordEditorReady ? setEditingWord : null} onEditGrammar={wordEditorReady ? setEditingContent : null} editorError={wordEditorError} />;
   } else if (screen === 'quiz') {
@@ -916,9 +925,9 @@ export default function App() {
         <a href="#main-content" className="skip-link">Bỏ qua menu, đến nội dung chính</a>
         {!online && <div role="status" className="fixed inset-x-0 top-0 z-[120] bg-warning-subtle px-4 py-1.5 text-center text-xs font-semibold text-warning">Mất kết nối mạng — bài học đã tải vẫn dùng được, tính năng tạo nội dung bằng AI sẽ tạm chờ.</div>}
         <BackgroundLayer settings={progress.settings} customBackground={customBackground} effectiveTheme={effectiveTheme} />
-        <Sidebar screen={screen} progress={progress} onNavigate={navigate} mobileOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} cloud={cloud} onOpenAuth={openAuth} isVip={isVip} onOpenVip={() => setVipModalOpen(true)} />
+        <Sidebar screen={screen} progress={progress} onNavigate={navigate} mobileOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} cloud={cloud} onOpenAuth={openAuth} onSignOut={handleSignOut} isVip={isVip} effectiveTheme={effectiveTheme} onOpenVip={() => setVipModalOpen(true)} />
         <div className="relative z-10 min-h-screen lg:pl-[238px]">
-          <Header progress={progress} themeMode={progress.themeMode} onThemeChange={changeTheme} onSearch={() => setSearchOpen(true)} onNavigate={navigate} onMenu={() => setSidebarOpen(true)} onShortcuts={() => setShortcutsOpen(true)} hidden={headerHidden} focused={false} isVip={isVip} onOpenVip={() => setVipModalOpen(true)} />
+          <Header progress={progress} effectiveTheme={effectiveTheme} onThemeChange={changeTheme} onSearch={() => setSearchOpen(true)} onNavigate={navigate} onMenu={() => setSidebarOpen(true)} onShortcuts={() => setShortcutsOpen(true)} hidden={headerHidden} focused={false} isVip={isVip} onOpenVip={() => setVipModalOpen(true)} cloud={cloud} onOpenAuth={openAuth} onSignOut={handleSignOut} />
           <div className="mx-auto max-w-[1280px] xl:grid xl:min-h-[calc(100vh-4rem)] xl:grid-cols-[minmax(0,1fr)_316px] xl:gap-7 xl:px-8">
             <div className="min-w-0">
               {processingJobs.length > 0 && (
@@ -935,10 +944,10 @@ export default function App() {
                 </Suspense>
               </main>
             </div>
-            <RightPanel progress={progress} onNavigate={navigate} pomodoro={pomodoro} showStackedBelowXl={screen === 'home'} isVip={isVip} />
+            <RightPanel progress={progress} onNavigate={navigate} pomodoro={pomodoro} showStackedBelowXl={screen === 'home'} isVip={isVip} effectiveTheme={effectiveTheme} />
           </div>
         </div>
-        <BottomNav screen={screen} onNavigate={navigate} isVip={isVip} />
+        <BottomNav screen={screen} onNavigate={navigate} isVip={isVip} effectiveTheme={effectiveTheme} />
         <PlaylistFloatingPlayer playlist={playlist} onClose={() => setPlaylist(null)} />
         <PomodoroDock pomodoro={pomodoro} sessionsToday={progress.pomodoroSessions} />
       </div>
