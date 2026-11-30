@@ -1,6 +1,7 @@
 import { GLOSSARY, QUIZZES } from '../data-loader.js';
 import LivingWidgetsSection from '../components/LivingWidgets.jsx';
 import { Icon, ProgressBar } from '../components/StudyUi.jsx';
+import { CrownIcon, NavDuotoneIcon, SparkBadgeIcon } from '../components/WidgetIcons.jsx';
 import { LESSONS } from '../lib/progressState.js';
 import { getLessonThumbnail } from '../lib/studyHelpers.js';
 
@@ -15,7 +16,15 @@ function HomeSectionHeader({ title, onAction }) {
   );
 }
 
-export default function HomeScreen({ progress, courseName = 'Hán Ngữ Tập 2', onOpenLesson, onNavigate, isVip = false, onToggleVip = null }) {
+export default function HomeScreen({
+  progress,
+  courseName = 'Hán Ngữ Tập 2',
+  onOpenLesson,
+  onNavigate,
+  isVip = false,
+  onToggleVip = null,
+  onOpenVip = null,
+}) {
   const unlocked = progress.unlockedBai?.length ? progress.unlockedBai : [1];
   const currentBai = unlocked.find((bai) => !progress.baiProgress?.[bai]?.completed) || Math.max(...unlocked);
   const currentGlossary = GLOSSARY[currentBai];
@@ -29,11 +38,13 @@ export default function HomeScreen({ progress, courseName = 'Hán Ngữ Tập 2'
   const dailyGoal = Math.max(1, Number(progress.dailyGoal) || 20);
   const todayCount = Number(progress.todayCount) || 0;
   const remainingToday = Math.max(0, dailyGoal - todayCount);
-  const heroSubtitle = todayCount === 0
-    ? 'Bắt đầu một bài ngắn hôm nay — chỉ 5 phút cũng đủ giữ chuỗi học.'
-    : remainingToday === 0
-      ? 'Bạn đã chạm mục tiêu hôm nay. Nghỉ một chút hoặc thử thách thêm nhé!'
-      : `Bạn đã hoàn thành ${todayCount} câu hôm nay — thêm ${remainingToday} câu nữa là chạm mục tiêu.`;
+  const heroSubtitle = isVip
+    ? 'Đang bật tăng tốc 2× XP VIP & Gia sư Trúc AI Pro không giới hạn — học nhanh gấp 3 lần.'
+    : todayCount === 0
+      ? 'Bắt đầu một bài ngắn hôm nay — chỉ 5 phút cũng đủ giữ chuỗi học.'
+      : remainingToday === 0
+        ? 'Bạn đã chạm mục tiêu hôm nay. Nghỉ một chút hoặc thử thách thêm nhé!'
+        : `Bạn đã hoàn thành ${todayCount} câu hôm nay — thêm ${remainingToday} câu nữa là chạm mục tiêu.`;
   const currentThumb = getLessonThumbnail({
     id: currentBai,
     title_zh: currentGlossary?.metadata?.title_zh,
@@ -41,71 +52,120 @@ export default function HomeScreen({ progress, courseName = 'Hán Ngữ Tập 2'
   });
   const totalWords = Object.values(GLOSSARY).reduce((sum, lesson) => sum + (lesson?.entries || []).filter((entry) => entry.type === 'word').length, 0);
   const totalGrammar = Object.values(GLOSSARY).reduce((sum, lesson) => sum + (lesson?.entries || []).filter((entry) => entry.type === 'grammar').length, 0);
+
   const skillCards = [
     {
-      id: 'dictation',
-      title: 'Chính tả',
-      caption: `${progress.advancedStats?.dictationSessions || 0} phiên`,
-      icon: <Icon.Headphones className="h-[18px] w-[18px]" />,
-      cardTone: 'border-violet-200/70 bg-violet-50/90 hover:border-violet-300/90 hover:bg-violet-100/70 dark:border-white/5 dark:bg-violet-500/10 dark:hover:border-violet-400/25 dark:hover:bg-violet-500/15',
-      badgeTone: 'bg-violet-600 text-white dark:bg-violet-500/25 dark:text-violet-300',
+      id: 'learn',
+      iconId: 'learn',
+      title: isVip ? 'Từ vựng Pro' : 'Từ vựng',
+      caption: isVip ? `${totalWords} từ · Audio HD` : `${totalWords} từ`,
+      cardTone: isVip
+        ? 'border-[#6D52A8]/45 bg-[#1C192A] hover:border-[#9E82E0]/70 hover:bg-[#231F35]'
+        : 'border-violet-200/75 bg-violet-50/90 hover:border-violet-300/90 hover:bg-violet-100/70 dark:border-white/5 dark:bg-violet-500/10 dark:hover:border-violet-400/25 dark:hover:bg-violet-500/15',
       arrowTone: 'group-hover:text-violet-700 dark:group-hover:text-violet-300',
     },
     {
-      id: 'pronunciation',
-      title: 'Phát âm',
-      caption: `${progress.advancedStats?.pronunciationAttempts || 0} lượt`,
-      icon: <Icon.Mic className="h-[18px] w-[18px]" />,
-      cardTone: 'border-rose-200/70 bg-rose-50/90 hover:border-rose-300/90 hover:bg-rose-100/70 dark:border-white/5 dark:bg-rose-500/10 dark:hover:border-rose-400/25 dark:hover:bg-rose-500/15',
-      badgeTone: 'bg-rose-500 text-white dark:bg-rose-500/25 dark:text-rose-300',
+      id: 'quiz',
+      iconId: 'quiz',
+      title: isVip ? 'Quiz 2× XP' : 'Ngữ pháp',
+      caption: isVip ? 'Combo Boost Bật' : `${totalGrammar} điểm`,
+      cardTone: isVip
+        ? 'border-[#B88B36]/45 bg-[#242117] hover:border-[#F2C55C]/75 hover:bg-[#2C281B]'
+        : 'border-amber-200/75 bg-amber-50/90 hover:border-amber-300/90 hover:bg-amber-100/70 dark:border-white/5 dark:bg-amber-500/10 dark:hover:border-amber-400/25 dark:hover:bg-amber-500/15',
+      arrowTone: 'group-hover:text-amber-700 dark:group-hover:text-amber-300',
+    },
+    {
+      id: 'review',
+      iconId: 'review',
+      title: isVip ? 'SRS Thông minh' : 'Ôn SM-2',
+      caption: isVip ? 'Thẻ ưu tiên AI' : 'Lịch nhớ sâu',
+      cardTone: isVip
+        ? 'border-[#A34A5E]/45 bg-[#27181E] hover:border-[#EB7A93]/70 hover:bg-[#311E26]'
+        : 'border-rose-200/75 bg-rose-50/90 hover:border-rose-300/90 hover:bg-rose-100/70 dark:border-white/5 dark:bg-rose-500/10 dark:hover:border-rose-400/25 dark:hover:bg-rose-500/15',
       arrowTone: 'group-hover:text-rose-700 dark:group-hover:text-rose-300',
     },
     {
-      id: 'learn',
-      title: 'Từ vựng',
-      caption: `${totalWords} từ`,
-      icon: <Icon.Book className="h-[18px] w-[18px]" />,
-      cardTone: 'border-emerald-200/70 bg-emerald-50/90 hover:border-emerald-300/90 hover:bg-emerald-100/70 dark:border-white/5 dark:bg-emerald-500/10 dark:hover:border-emerald-400/25 dark:hover:bg-emerald-500/15',
-      badgeTone: 'bg-emerald-600 text-white dark:bg-emerald-500/25 dark:text-emerald-300',
-      arrowTone: 'group-hover:text-emerald-700 dark:group-hover:text-emerald-300',
-    },
-    {
-      id: 'learn',
-      title: 'Ngữ pháp',
-      caption: `${totalGrammar} điểm`,
-      icon: <Icon.Pen className="h-[18px] w-[18px]" />,
-      cardTone: 'border-amber-200/70 bg-amber-50/90 hover:border-amber-300/90 hover:bg-amber-100/70 dark:border-white/5 dark:bg-amber-500/10 dark:hover:border-amber-400/25 dark:hover:bg-amber-500/15',
-      badgeTone: 'bg-amber-600 text-white dark:bg-amber-500/25 dark:text-amber-300',
-      arrowTone: 'group-hover:text-amber-700 dark:group-hover:text-amber-300',
+      id: 'boss',
+      iconId: 'boss',
+      title: isVip ? 'Boss Arena' : 'Boss Battle',
+      caption: isVip ? 'Vũ khí VIP Bật' : 'Sẵn sàng',
+      cardTone: isVip
+        ? 'border-[#A14540]/45 bg-[#281819] hover:border-[#F0827A]/70 hover:bg-[#321E1F]'
+        : 'border-red-200/70 bg-red-50/85 hover:border-red-300/90 hover:bg-red-100/65 dark:border-white/5 dark:bg-red-500/10 dark:hover:border-red-400/25 dark:hover:bg-red-500/15',
+      arrowTone: 'group-hover:text-red-700 dark:group-hover:text-red-300',
     },
   ];
+
   const recentLessons = [...new Set([...unlocked.slice().reverse(), ...LESSONS])].slice(0, 5);
+  const toneBars = [
+    { label: 'Thanh 1', h: 'h-10', color: 'bg-[#7CE49F]' },
+    { label: 'Thanh 2', h: 'h-12', color: 'bg-[#7AC2F2]' },
+    { label: 'Thanh 3', h: 'h-8', color: 'bg-[#CFA6FA]' },
+    { label: 'Thanh 4', h: 'h-11', color: 'bg-[#F7CA63]' },
+  ];
+
   return (
     <div className="space-y-6">
-      <section className="relative flex min-h-[216px] items-center overflow-hidden rounded-3xl border border-border/60 bg-surface p-6 shadow-sm sm:min-h-[224px] sm:px-7 sm:py-6">
-        <img
-          src="/images/hero-panda-banner.webp"
-          alt=""
-          aria-hidden="true"
-          decoding="async"
-          fetchPriority="high"
-          className="pointer-events-none absolute inset-0 block h-full w-full select-none object-cover object-[right_35%] dark:hidden"
-        />
-        <img
-          src="/images/hero-panda-banner-dark.webp"
-          alt=""
-          aria-hidden="true"
-          decoding="async"
-          fetchPriority="high"
-          className="pointer-events-none absolute inset-0 hidden h-full w-full select-none object-cover object-[right_35%] dark:block"
-        />
+      {/* Hero Banner (Free Light vs DuDuVip Imperial Jade Night Lantern) */}
+      <section
+        className={`relative flex min-h-[216px] items-center overflow-hidden rounded-3xl border p-6 shadow-sm sm:min-h-[228px] sm:px-7 sm:py-6 ${
+          isVip ? 'border-[#C99B42]/55 bg-[#132119]' : 'border-border/60 bg-surface'
+        }`}
+      >
+        {isVip ? (
+          <img
+            src="/images/hero-panda-banner-dark.webp"
+            alt=""
+            aria-hidden="true"
+            decoding="async"
+            fetchPriority="high"
+            className="pointer-events-none absolute inset-0 block h-full w-full select-none object-cover object-[right_35%]"
+          />
+        ) : (
+          <>
+            <img
+              src="/images/hero-panda-banner.webp"
+              alt=""
+              aria-hidden="true"
+              decoding="async"
+              fetchPriority="high"
+              className="pointer-events-none absolute inset-0 block h-full w-full select-none object-cover object-[right_35%] dark:hidden"
+            />
+            <img
+              src="/images/hero-panda-banner-dark.webp"
+              alt=""
+              aria-hidden="true"
+              decoding="async"
+              fetchPriority="high"
+              className="pointer-events-none absolute inset-0 hidden h-full w-full select-none object-cover object-[right_35%] dark:block"
+            />
+          </>
+        )}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-bg-secondary/95 via-bg-secondary/85 to-bg-secondary/65 sm:via-bg-secondary/60 sm:to-transparent dark:from-bg-secondary/92 dark:via-bg-secondary/78 dark:to-bg-secondary/45 sm:dark:from-bg-secondary/85 sm:dark:via-bg-secondary/40 sm:dark:to-transparent"
+          className={
+            isVip
+              ? 'pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0E1A13]/95 via-[#0E1A13]/82 to-transparent'
+              : 'pointer-events-none absolute inset-0 bg-gradient-to-r from-bg-secondary/95 via-bg-secondary/85 to-bg-secondary/65 sm:via-bg-secondary/60 sm:to-transparent dark:from-bg-secondary/92 dark:via-bg-secondary/78 dark:to-bg-secondary/45 sm:dark:from-bg-secondary/85 sm:dark:via-bg-secondary/40 sm:dark:to-transparent'
+          }
         />
-        <div className="relative z-10 max-w-[380px] sm:max-w-[420px] xl:max-w-[360px] min-[1400px]:max-w-[500px]">
+        <div className="relative z-10 max-w-[390px] sm:max-w-[440px] xl:max-w-[380px] min-[1400px]:max-w-[520px]">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wider text-accent">{greeting},</p>
+            {isVip ? (
+              <>
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#F2C55C] px-2.5 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wider text-[#132119]">
+                  <CrownIcon className="h-3 w-3" />
+                  <span>Thành viên DuDuVip</span>
+                </span>
+                <span className="inline-flex items-center rounded-full border border-[#3E6A52] bg-[#172E22]/90 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-[#7AE0A4]">
+                  Hạng #1 tuần này
+                </span>
+              </>
+            ) : (
+              <span className="inline-flex items-center rounded-full bg-accent-subtle px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-accent">
+                {greeting} · Gói cơ bản
+              </span>
+            )}
             <button
               type="button"
               onClick={() => onNavigate('library')}
@@ -117,24 +177,44 @@ export default function HomeScreen({ progress, courseName = 'Hán Ngữ Tập 2'
               <Icon.ChevronRight className="h-3 w-3 text-text-muted" />
             </button>
           </div>
-          <h1 className="mt-1.5 break-words font-serif text-[26px] font-bold leading-tight text-text-primary sm:text-[32px]">
-            {progress.profile?.name ? <>{progress.profile.name} <span className="inline-block align-middle text-[22px]">👋</span></> : <>Hôm nay học gì? <span className="inline-block align-middle text-[22px]">👋</span></>}
+          <h1 className="mt-2 break-words font-brand text-[28px] font-extrabold leading-tight text-text-primary sm:text-[34px]">
+            {isVip
+              ? `Chào mừng trở lại, ${progress.profile?.name || 'DuDu'}`
+              : progress.profile?.name || 'Hôm nay học gì?'}
           </h1>
-          <p className="mt-2 max-w-[350px] text-pretty text-sm leading-relaxed text-text-secondary sm:max-w-[400px] xl:max-w-[350px] min-[1400px]:max-w-lg">{heroSubtitle}</p>
-          <div className="mt-5">
-            <button onClick={() => onOpenLesson(currentBai)} className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-2.5 active:scale-[0.98] focus-visible:ring-2 sm:w-auto">
-              <span>Tiếp tục học</span>
+          <p className="mt-2 max-w-[350px] text-pretty text-sm leading-relaxed text-text-secondary sm:max-w-[410px] xl:max-w-[360px] min-[1400px]:max-w-lg">
+            {heroSubtitle}
+          </p>
+          <div className="mt-5 flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={() => onOpenLesson(currentBai)}
+              className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-2.5 active:scale-[0.98] focus-visible:ring-2 sm:w-auto"
+            >
+              <span>{isVip ? 'Tiếp tục học · 2× XP' : `Tiếp tục học Bài ${currentBai}`}</span>
               <Icon.ChevronRight className="h-4 w-4" />
             </button>
+            {isVip && (
+              <button
+                type="button"
+                onClick={() => onNavigate('tutor')}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[#8E6CD1]/60 bg-[#2C2142]/90 px-5 py-2.5 text-sm font-semibold text-[#DEC7FF] transition-[background-color,border-color,transform] duration-200 hover:border-[#B694FA] hover:bg-[#382A54] active:scale-[0.98] sm:w-auto"
+              >
+                <SparkBadgeIcon className="h-4 w-4" />
+                <span>Hỏi Trúc AI Pro</span>
+              </button>
+            )}
           </div>
         </div>
       </section>
 
+      {/* Continue Learning Card */}
       <section>
         <HomeSectionHeader title="Tiếp tục học" onAction={() => onNavigate('learn')} />
         <article
           onClick={() => onOpenLesson(currentBai)}
-          className="group flex cursor-pointer flex-col gap-4 rounded-3xl border border-border/60 bg-surface p-4 shadow-sm transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-accent/35 hover:shadow-md active:scale-[0.98] sm:flex-row sm:items-center sm:gap-5 sm:p-5"
+          className={`group flex cursor-pointer flex-col gap-4 rounded-3xl border bg-surface p-4 shadow-sm transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] sm:flex-row sm:items-center sm:gap-5 sm:p-5 ${
+            isVip ? 'border-[#C99B42]/40 hover:border-[#F2C55C]/70' : 'border-border/60 hover:border-accent/35'
+          }`}
         >
           <div className="flex min-w-0 flex-1 items-center gap-4">
             <div className="relative h-20 w-28 shrink-0 overflow-hidden rounded-2xl bg-subtle ring-1 ring-border/40 sm:h-[88px] sm:w-32">
@@ -165,14 +245,15 @@ export default function HomeScreen({ progress, courseName = 'Hán Ngữ Tập 2'
             className="btn-soft flex shrink-0 items-center justify-center gap-2 rounded-full px-5 py-2.5 active:scale-[0.98] focus-visible:ring-2 group-hover:border-accent group-hover:bg-accent group-hover:text-[var(--on-accent)] hover:border-accent-hover hover:bg-accent-hover"
           >
             <Icon.Play className="h-4 w-4" />
-            <span>Bắt đầu</span>
+            <span>Tiếp tục</span>
           </button>
         </article>
       </section>
 
-      <section>
+      {/* Skill Cards + VIP Exclusive / Teaser Strip (matches Figma Page 6!) */}
+      <section className="space-y-3.5">
         <HomeSectionHeader title="Kỹ năng" onAction={() => onNavigate('review')} />
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3.5 md:grid-cols-4">
           {skillCards.map((skill, index) => (
             <button
               key={`${skill.id}-${index}`}
@@ -180,7 +261,7 @@ export default function HomeScreen({ progress, courseName = 'Hán Ngữ Tập 2'
               onClick={() => onNavigate(skill.id)}
               className={`animate-card-reveal group rounded-2xl border p-4 text-left shadow-xs transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] focus-visible:ring-2 ${skill.cardTone}`}
             >
-              <span className={`grid h-10 w-10 place-items-center rounded-2xl shadow-xs transition-transform duration-200 ease-out group-hover:-rotate-3 group-hover:scale-105 ${skill.badgeTone}`}>{skill.icon}</span>
+              <NavDuotoneIcon id={skill.iconId} isVip={isVip} size="md" />
               <span className="mt-3 block font-sans text-[15px] font-semibold text-text-primary">{skill.title}</span>
               <span className="mt-0.5 flex items-center justify-between text-xs font-medium text-text-secondary tabular-nums">
                 <span>{skill.caption}</span>
@@ -189,6 +270,77 @@ export default function HomeScreen({ progress, courseName = 'Hán Ngữ Tập 2'
             </button>
           ))}
         </div>
+
+        {/* 2 VIP Feature Cards (Dashed Teasers in Free -> Live Pro Cards in DuDuVip) */}
+        {isVip ? (
+          <div className="grid gap-3.5 md:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => onNavigate('pronunciation')}
+              className="group rounded-2xl border border-[#C99B42]/45 bg-[#15241C] p-4 text-left shadow-sm transition-[transform,border-color,background-color] duration-200 hover:-translate-y-0.5 hover:border-[#F2C55C] active:scale-[0.99]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-bold text-[#FAF4E8]">Phân tích 4 Thanh điệu AI</span>
+                <span className="rounded-full bg-[#1C3828] px-2.5 py-0.5 text-[11px] font-bold text-[#7CE49F]">96% Chuẩn</span>
+              </div>
+              <div className="mt-3 grid grid-cols-4 items-end gap-2">
+                {toneBars.map((bar) => (
+                  <div key={bar.label} className="text-center">
+                    <div className={`w-full rounded-xl ${bar.h} ${bar.color} opacity-90 transition-opacity group-hover:opacity-100`} />
+                    <span className="mt-1.5 block text-[10.5px] font-medium text-[#A8BEB0]">{bar.label}</span>
+                  </div>
+                ))}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('library')}
+              className="group flex flex-col justify-between rounded-2xl border border-dashed border-[#C99B42]/60 bg-[#15241C] p-4 text-left shadow-sm transition-[transform,border-color,background-color] duration-200 hover:-translate-y-0.5 hover:border-[#F2C55C] active:scale-[0.99]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <NavDuotoneIcon id="tutor" isVip size="md" />
+                <span className="rounded-full bg-[#362B16] px-2.5 py-0.5 text-[10.5px] font-extrabold uppercase text-[#F2C55C]">Ưu tiên 3×</span>
+              </div>
+              <div className="mt-3">
+                <p className="text-sm font-bold text-[#FAF4E8]">Biến PDF / DOCX thành bài học AI</p>
+                <p className="mt-1 text-xs leading-relaxed text-[#A8BEB0]">
+                  Kéo thả giáo trình HSK hoặc slide giảng viên — AI tự tạo từ vựng, ngữ pháp & quiz tức thì.
+                </p>
+              </div>
+            </button>
+          </div>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => (onOpenVip ? onOpenVip() : onToggleVip?.())}
+              className="flex flex-col justify-between rounded-2xl border border-dashed border-border-strong/75 bg-subtle/45 px-4 py-3.5 text-left transition-[border-color,background-color,transform] duration-200 hover:border-[#C99B42]/70 hover:bg-subtle/80 active:scale-[0.99]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[13.5px] font-semibold text-text-primary">Chấm thanh điệu AI chi tiết</span>
+                <span className="rounded-full border border-[#E5C97B] bg-[#FDF6E2] px-2.5 py-0.5 text-[10.5px] font-bold text-[#9C6F17] dark:border-[#C99B42]/50 dark:bg-[#2E2514] dark:text-[#F2C55C]">
+                  DuDuVip
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-text-muted">Mở khóa phân tích cao độ 4 thanh điệu với DuDuVip</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => (onOpenVip ? onOpenVip() : onToggleVip?.())}
+              className="flex flex-col justify-between rounded-2xl border border-dashed border-border-strong/75 bg-subtle/45 px-4 py-3.5 text-left transition-[border-color,background-color,transform] duration-200 hover:border-[#C99B42]/70 hover:bg-subtle/80 active:scale-[0.99]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[13.5px] font-semibold text-text-primary">Nhập PDF / DOCX sinh bài 3×</span>
+                <span className="rounded-full border border-[#E5C97B] bg-[#FDF6E2] px-2.5 py-0.5 text-[10.5px] font-bold text-[#9C6F17] dark:border-[#C99B42]/50 dark:bg-[#2E2514] dark:text-[#F2C55C]">
+                  DuDuVip
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-text-muted">Tự động trích xuất từ vựng & quiz từ giáo trình riêng</p>
+            </button>
+          </div>
+        )}
       </section>
 
       <LivingWidgetsSection isVip={isVip} onToggleVip={onToggleVip} />

@@ -262,6 +262,65 @@ html { -webkit-tap-highlight-color: transparent; }
     --accent-glow: rgba(117, 183, 196, 0.28);
   }
 
+  /* -- DuDuVip · Imperial Jade & Champagne Gold full-app theme ---------- */
+  :root[data-vip="true"],
+  .dark[data-vip="true"] {
+    color-scheme: dark;
+
+    --bg-primary: #0C1711;
+    --bg-secondary: #132119;
+    --bg-tertiary: #1B2E23;
+    --bg-primary-rgb: 12 23 17;
+    --bg-secondary-rgb: 19 33 25;
+    --bg-tertiary-rgb: 27 46 35;
+
+    --text-primary: #FAF5E8;
+    --text-secondary: #C5D6CB;
+    --text-muted: #93AA9C;
+
+    --border: #283E31;
+    --border-strong: #4B6654;
+    --border-rgb: 40 62 49;
+    --border-strong-rgb: 75 102 84;
+
+    --accent: #F2C55C;
+    --accent-hover: #FFD573;
+    --accent-subtle: #243322;
+    --accent-2: #64B892;
+    --accent-2-hover: #7ACBA6;
+    --accent-2-subtle: #182E25;
+
+    --accent-rgb: 242 197 92;
+    --accent-subtle-rgb: 36 51 34;
+    --accent-2-rgb: 100 184 146;
+    --accent-2-subtle-rgb: 24 46 37;
+
+    --warm: #F2C55C;
+    --warm-subtle: #2D2716;
+
+    --accent-purple: #B794F4;
+    --accent-purple-subtle: #261E34;
+    --accent-orange: #F08A6C;
+    --accent-orange-subtle: #311F1B;
+    --accent-blue: #76B3E1;
+    --accent-blue-subtle: #192A38;
+
+    --success: #6CD096;
+    --success-subtle: #172E22;
+    --error: #F07B74;
+    --error-subtle: #321C1B;
+    --warning: #F2C55C;
+    --warning-subtle: #2D2615;
+
+    --on-accent: #121E17;
+    --accent-glow: rgba(242, 197, 92, 0.34);
+
+    --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.42);
+    --shadow-sm: 0 6px 20px -4px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(242, 197, 92, 0.08);
+    --shadow-md: 0 12px 32px -4px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(242, 197, 92, 0.14);
+    --shadow-lg: 0 20px 48px -6px rgba(0, 0, 0, 0.66);
+  }
+
   /* ===========================================================================
      2. Base elements
      =========================================================================== */

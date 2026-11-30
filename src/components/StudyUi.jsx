@@ -20,6 +20,7 @@ import {
   speak,
 } from '../lib/studyHelpers.js';
 import useDialogA11y from '../lib/useDialogA11y.js';
+import { NavDuotoneIcon } from './WidgetIcons.jsx';
 
 export const Icon = {
   Home: (props) => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" {...props}><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></svg>,
@@ -149,7 +150,7 @@ export function SectionHeading({ eyebrow, title, action }) {
   );
 }
 
-export function BottomNav({ screen, onNavigate }) {
+export function BottomNav({ screen, onNavigate, isVip = false }) {
   return (
     <nav aria-label="Điều hướng nhanh" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-border/60 bg-surface/95 p-1.5 backdrop-blur-md lg:hidden">
       {NAV_ITEMS.map((item) => (
@@ -157,9 +158,9 @@ export function BottomNav({ screen, onNavigate }) {
           key={item.id}
           onClick={() => onNavigate(item.id)}
           aria-current={screen === item.id ? 'page' : undefined}
-          className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 text-[11px] font-medium transition-[background-color,color] duration-200 ease-out ${screen === item.id ? 'bg-accent-subtle text-accent' : 'text-text-muted'}`}
+          className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10.5px] font-medium transition-[background-color,color] duration-200 ease-out ${screen === item.id ? 'bg-accent-subtle text-accent font-semibold' : 'text-text-muted'}`}
         >
-          {item.icon}
+          <NavDuotoneIcon id={item.id} isVip={isVip} size="sm" />
           <span className="truncate">{item.label}</span>
         </button>
       ))}

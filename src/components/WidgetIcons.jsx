@@ -267,3 +267,169 @@ export function ShieldCheckIcon({ className = 'h-3.5 w-3.5' }) {
     </svg>
   );
 }
+
+const NAV_TONES = {
+  home: {
+    free: 'bg-[#E6F5EC] text-[#2B7A4B] dark:bg-[#1A3124] dark:text-[#74C693]',
+    vip: 'bg-[#1A3324] text-[#6CD096] ring-1 ring-[#6CD096]/25',
+  },
+  library: {
+    free: 'bg-[#E8F1FA] text-[#2F6EA8] dark:bg-[#192A3B] dark:text-[#79B4E8]',
+    vip: 'bg-[#192B3C] text-[#77B6EA] ring-1 ring-[#77B6EA]/25',
+  },
+  learn: {
+    free: 'bg-[#F1ECFA] text-[#6D4BB3] dark:bg-[#271F3A] dark:text-[#B89CF2]',
+    vip: 'bg-[#281F3B] text-[#C0A3F7] ring-1 ring-[#C0A3F7]/25',
+  },
+  quiz: {
+    free: 'bg-[#FDF4DE] text-[#C27D1A] dark:bg-[#332713] dark:text-[#F0BA54]',
+    vip: 'bg-[#352813] text-[#F2C55C] ring-1 ring-[#F2C55C]/30',
+  },
+  review: {
+    free: 'bg-[#FCEBEF] text-[#C84A67] dark:bg-[#361D25] dark:text-[#F088A0]',
+    vip: 'bg-[#381C24] text-[#F38BA3] ring-1 ring-[#F38BA3]/25',
+  },
+  community: {
+    free: 'bg-[#E6F4F6] text-[#1F7C8C] dark:bg-[#172F34] dark:text-[#6EC7D6]',
+    vip: 'bg-[#173035] text-[#6EC7D6] ring-1 ring-[#6EC7D6]/25',
+  },
+  tutor: {
+    free: 'bg-[#F3EBFC] text-[#7B48C4] dark:bg-[#291E3C] dark:text-[#C59BF7]',
+    vip: 'bg-[#2A1F3D] text-[#C69CF8] ring-1 ring-[#C69CF8]/30',
+  },
+  exam: {
+    free: 'bg-[#E9EEFB] text-[#3E5CB8] dark:bg-[#1C2540] dark:text-[#8CA4F2]',
+    vip: 'bg-[#1D2641] text-[#8CA4F2] ring-1 ring-[#8CA4F2]/25',
+  },
+  boss: {
+    free: 'bg-[#FCECEB] text-[#C4453D] dark:bg-[#361E1D] dark:text-[#F0847C]',
+    vip: 'bg-[#371D1C] text-[#F0847C] ring-1 ring-[#F0847C]/25',
+  },
+  dashboard: {
+    free: 'bg-[#EAF4ED] text-[#2F7248] dark:bg-[#1B3023] dark:text-[#78C493]',
+    vip: 'bg-[#1B3124] text-[#72CC95] ring-1 ring-[#72CC95]/25',
+  },
+  minigame: {
+    free: 'bg-[#FEF2E7] text-[#C86628] dark:bg-[#352317] dark:text-[#F2A068]',
+    vip: 'bg-[#352417] text-[#F2A068] ring-1 ring-[#F2A068]/25',
+  },
+  dictation: {
+    free: 'bg-[#F0ECFA] text-[#6A4BB0] dark:bg-[#261E39] dark:text-[#B89CF0]',
+    vip: 'bg-[#261E39] text-[#B89CF0] ring-1 ring-[#B89CF0]/25',
+  },
+  pronunciation: {
+    free: 'bg-[#FCEBEF] text-[#C44965] dark:bg-[#351D24] dark:text-[#F089A0]',
+    vip: 'bg-[#351D24] text-[#F089A0] ring-1 ring-[#F089A0]/25',
+  },
+  sentences: {
+    free: 'bg-[#E9F3F7] text-[#2F6F8F] dark:bg-[#182B35] dark:text-[#7BB8D8]',
+    vip: 'bg-[#182B35] text-[#7BB8D8] ring-1 ring-[#7BB8D8]/25',
+  },
+};
+
+export function NavDuotoneIcon({ id, isVip = false, size = 'md' }) {
+  const palette = NAV_TONES[id] || NAV_TONES.home;
+  const toneClass = isVip ? palette.vip : palette.free;
+  const wrapClass = size === 'sm' ? 'h-6 w-6 rounded-full' : 'h-7 w-7 rounded-full';
+  const svgClass = size === 'sm' ? 'h-3.5 w-3.5' : 'h-[15px] w-[15px]';
+
+  const glyphs = {
+    home: (
+      <svg viewBox="0 0 24 24" fill="none" className={svgClass} aria-hidden="true">
+        <path d="M4.5 10.5L12 4.5L19.5 10.5V18.8C19.5 19.46 18.96 20 18.3 20H5.7C5.04 20 4.5 19.46 4.5 18.8V10.5Z" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M9.5 20V13.8C9.5 13.36 9.86 13 10.3 13H13.7C14.14 13 14.5 13.36 14.5 13.8V20" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    ),
+    library: (
+      <svg viewBox="0 0 24 24" fill="none" className={svgClass} aria-hidden="true">
+        <rect x="4.5" y="5.5" width="4.2" height="13.5" rx="1.3" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="1.9" />
+        <rect x="10.2" y="4.5" width="4.2" height="14.5" rx="1.3" fill="currentColor" fillOpacity="0.16" stroke="currentColor" strokeWidth="1.9" />
+        <path d="M16.2 6.5L19.8 5.6L21.5 18.4L17.9 19.3L16.2 6.5Z" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" />
+      </svg>
+    ),
+    learn: (
+      <svg viewBox="0 0 24 24" fill="none" className={svgClass} aria-hidden="true">
+        <path d="M12 6.5C10.2 5.2 7.2 4.8 4.5 5.6V17.8C7.2 17 10.2 17.4 12 18.8C13.8 17.4 16.8 17 19.5 17.8V5.6C16.8 4.8 13.8 5.2 12 6.5Z" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" />
+        <path d="M12 6.5V18.8" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+      </svg>
+    ),
+    quiz: (
+      <svg viewBox="0 0 24 24" fill="none" className={svgClass} aria-hidden="true">
+        <path d="M13.2 3L5.5 13.5H11.5L10.6 21L18.5 10.5H12.5L13.2 3Z" fill="currentColor" fillOpacity="0.26" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" />
+      </svg>
+    ),
+    review: (
+      <svg viewBox="0 0 24 24" fill="none" className={svgClass} aria-hidden="true">
+        <path d="M19.5 10.5A7.5 7.5 0 0 0 6.8 6.4L4.8 8.4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M4.8 4.6V8.4H8.6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M4.5 13.5A7.5 7.5 0 0 0 17.2 17.6L19.2 15.6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M19.2 19.4V15.6H15.4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+    community: (
+      <svg viewBox="0 0 24 24" fill="none" className={svgClass} aria-hidden="true">
+        <circle cx="12" cy="12" r="8.5" fill="currentColor" fillOpacity="0.18" stroke="currentColor" strokeWidth="1.9" />
+        <ellipse cx="12" cy="12" rx="3.8" ry="8.5" stroke="currentColor" strokeWidth="1.7" />
+        <path d="M4 12H20" stroke="currentColor" strokeWidth="1.7" />
+      </svg>
+    ),
+    tutor: (
+      <svg viewBox="0 0 24 24" fill="none" className={svgClass} aria-hidden="true">
+        <path d="M12 3L14.2 9.2L20.5 11.4L14.2 13.6L12 19.8L9.8 13.6L3.5 11.4L9.8 9.2L12 3Z" fill="currentColor" fillOpacity="0.24" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" />
+        <circle cx="18.5" cy="5.5" r="1.4" fill="currentColor" />
+      </svg>
+    ),
+    exam: (
+      <svg viewBox="0 0 24 24" fill="none" className={svgClass} aria-hidden="true">
+        <rect x="5" y="4.5" width="14" height="15.5" rx="2.8" fill="currentColor" fillOpacity="0.18" stroke="currentColor" strokeWidth="1.9" />
+        <path d="M8.8 12.2L11 14.4L15.4 9.8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+    boss: (
+      <svg viewBox="0 0 24 24" fill="none" className={svgClass} aria-hidden="true">
+        <path d="M12 3.5L19 6.5V12C19 16.3 16 19.6 12 20.8C8 19.6 5 16.3 5 12V6.5L12 3.5Z" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" />
+        <path d="M9.5 10.5L12 13L14.5 10.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+    dashboard: (
+      <svg viewBox="0 0 24 24" fill="none" className={svgClass} aria-hidden="true">
+        <rect x="4.5" y="13" width="3.8" height="6.5" rx="1.3" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.8" />
+        <rect x="10.1" y="9" width="3.8" height="10.5" rx="1.3" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.8" />
+        <rect x="15.7" y="5" width="3.8" height="14.5" rx="1.3" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.8" />
+      </svg>
+    ),
+    minigame: (
+      <svg viewBox="0 0 24 24" fill="none" className={svgClass} aria-hidden="true">
+        <rect x="3.5" y="7" width="17" height="10.5" rx="4" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="1.9" />
+        <path d="M8.5 10.5V14M6.8 12.2H10.2" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+        <circle cx="15.2" cy="11.5" r="1" fill="currentColor" />
+        <circle cx="17.2" cy="13.2" r="1" fill="currentColor" />
+      </svg>
+    ),
+    dictation: (
+      <svg viewBox="0 0 24 24" fill="none" className={svgClass} aria-hidden="true">
+        <path d="M4.5 15.5V12.5A7.5 7.5 0 0 1 19.5 12.5V15.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+        <rect x="4" y="13.5" width="3.6" height="6" rx="1.6" fill="currentColor" fillOpacity="0.25" stroke="currentColor" strokeWidth="1.8" />
+        <rect x="16.4" y="13.5" width="3.6" height="6" rx="1.6" fill="currentColor" fillOpacity="0.25" stroke="currentColor" strokeWidth="1.8" />
+      </svg>
+    ),
+    pronunciation: (
+      <svg viewBox="0 0 24 24" fill="none" className={svgClass} aria-hidden="true">
+        <rect x="9" y="4" width="6" height="10" rx="3" fill="currentColor" fillOpacity="0.24" stroke="currentColor" strokeWidth="1.9" />
+        <path d="M6.5 11.5A5.5 5.5 0 0 0 17.5 11.5M12 17V20.5M9 20.5H15" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+      </svg>
+    ),
+    sentences: (
+      <svg viewBox="0 0 24 24" fill="none" className={svgClass} aria-hidden="true">
+        <path d="M5 7V5H19V7M12 5V19M9 19H15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+  };
+
+  return (
+    <span className={`grid shrink-0 place-items-center transition-transform duration-200 ${wrapClass} ${toneClass}`}>
+      {glyphs[id] || glyphs.home}
+    </span>
+  );
+}
+
