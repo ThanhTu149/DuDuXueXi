@@ -53,8 +53,12 @@ function WrongAnswerBook({ progress, onPractice, onOpenEntry, onNavigate }) {
           const question = ALL_QUESTIONS.find((candidate) => candidate.id === item.questionId);
           if (!question) return null;
           const correct = questionIsMcq(question)
-            ? `${question.correct_option}. ${question.options.find((option) => option.id === question.correct_option)?.text}`
+            ? question.options.find((option) => option.id === question.correct_option)?.text
             : question.sample_answer;
+          // Bản ghi cũ lưu id đáp án (A–D); hiển thị nội dung để khớp với thứ tự đáp án đã trộn.
+          const answered = questionIsMcq(question)
+            ? (question.options.find((option) => option.id === item.userAnswer)?.text || item.userAnswer)
+            : item.userAnswer;
           return (
             <article key={item.questionId} className="rounded-2xl border border-border/60 border-l-4 border-l-error bg-surface p-5 shadow-xs">
               <div className="flex items-start justify-between gap-3">
@@ -62,7 +66,7 @@ function WrongAnswerBook({ progress, onPractice, onOpenEntry, onNavigate }) {
                 <span className="rounded-full bg-error-subtle px-2.5 py-1 text-xs font-bold text-error tabular-nums">{item.score}/100</span>
               </div>
               <div className="mt-3.5 grid gap-2.5 text-sm sm:grid-cols-2">
-                <p className="rounded-2xl border border-error/20 bg-error-subtle/80 p-3.5"><strong>Bạn trả lời:</strong><br />{item.userAnswer || 'Bỏ trống'}</p>
+                <p className="rounded-2xl border border-error/20 bg-error-subtle/80 p-3.5"><strong>Bạn trả lời:</strong><br />{answered || 'Bỏ trống'}</p>
                 <p className="rounded-2xl border border-success/20 bg-success-subtle/80 p-3.5"><strong>Đáp án:</strong><br />{correct}</p>
               </div>
               <p className="mt-3 text-sm text-text-secondary">{question.explanation?.why_correct}</p>

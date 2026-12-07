@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ALL_GLOSSARY_ENTRIES } from '../data-loader.js';
 import { Confetti, Icon, SpeakButton, StatBox, VirtualKeyboard } from '../components/StudyUi.jsx';
-import { gradeTyping } from '../lib/pedagogy.js';
+import { gradeTyping, optionLabel, prepareQuizQuestions } from '../lib/pedagogy.js';
 import { questionIsMcq } from '../lib/progressState.js';
 import { TYPE_LABELS, entryTitle } from '../lib/studyHelpers.js';
 import { sounds } from '../lib/theme.js';
@@ -75,7 +75,7 @@ export function McqOptions({ question, selected, result, onSelect }) {
             className={`flex items-center gap-3 rounded-2xl border p-4 text-left font-bold transition-[transform,box-shadow,border-color,background-color,color] duration-200 ease-out ${stateClass} ${animClass}`}
           >
             <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl border font-bold ${result ? (isCorrectOption ? 'border-success bg-success text-white' : isSelected ? 'border-error bg-error text-white' : 'border-border bg-bg-tertiary') : (isSelected ? 'border-accent bg-accent text-white dark:border-white' : 'border-border bg-bg-tertiary')}`}>
-              {opt.id}
+              {optionLabel(optIndex)}
             </span>
             <span className="min-w-0 flex-1">{opt.text}</span>
             {!result && optIndex < 4 && (
@@ -173,7 +173,11 @@ export function FeedbackPanel({ question, result, onNext, onOpenEntry, onEditQue
               <summary className="cursor-pointer font-semibold text-accent">Xem giải thích chi tiết</summary>
               {question.explanation?.keyword_tip && <p className="mt-2"><strong>Ghi nhớ:</strong> {question.explanation.keyword_tip}</p>}
               {question.explanation?.common_mistakes?.map((mistake, index) => <p key={index} className="mt-1">{mistake}</p>)}
-              {Object.entries(question.explanation?.why_others_wrong || {}).map(([option, reason]) => <p key={option} className="mt-1">{option}: {reason}</p>)}
+              {Object.entries(question.explanation?.why_others_wrong || {}).map(([option, reason]) => {
+                const optIdx = question.options?.findIndex((o) => o.id === option) ?? -1;
+                const label = optIdx >= 0 ? `${optionLabel(optIdx)} (${question.options[optIdx].text})` : option;
+                return <p key={option} className="mt-1"><strong>{label}:</strong> {reason}</p>;
+              })}
               {question.related_glossary?.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {question.related_glossary.map((id) => {
@@ -200,13 +204,13 @@ export function FeedbackPanel({ question, result, onNext, onOpenEntry, onEditQue
 }
 
 export default function QuizScreen({ session, progress, onAnswer, onFinish, onExit, onOpenEntry, onEditQuestion, onPracticeWrong }) {
+  const [questions, setQuestions] = useState(() => session.questions);
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState('');
   const [userInput, setUserInput] = useState('');
   const [result, setResult] = useState(null);
   const [summary, setSummary] = useState([]);
 
-  const questions = session.questions;
   const question = questions[index];
   const accuracy = progress.accuracy.total ? Math.round((progress.accuracy.correct / progress.accuracy.total) * 100) : 0;
   const combo = Number(progress.correctStreak) || 0;
@@ -254,8 +258,9 @@ export default function QuizScreen({ session, progress, onAnswer, onFinish, onEx
       }
       if (['1', '2', '3', '4'].includes(e.key) && !result && questionIsMcq(question)) {
         e.preventDefault();
-        const optId = ['A', 'B', 'C', 'D'][+e.key - 1];
-        if (question.options?.find((o) => o.id === optId)) selectMcq(optId);
+        // Phím 1–4 chọn theo VỊ TRÍ hiển thị (đáp án đã được trộn), không theo id gốc.
+        const opt = question.options?.[+e.key - 1];
+        if (opt) selectMcq(opt.id);
       }
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -272,7 +277,15 @@ export default function QuizScreen({ session, progress, onAnswer, onFinish, onEx
     const wrongIds = summary.flatMap((item, itemIndex) => item.isCorrect ? [] : [questions[itemIndex]?.id]).filter(Boolean);
     const isPerfect = correct === questions.length;
     const isGood = correct / questions.length >= 0.7;
-    const retry = () => { setIndex(0); setSelected(''); setUserInput(''); setResult(null); setSummary([]); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+    const retry = () => {
+      setQuestions((prev) => prepareQuizQuestions(prev));
+      setIndex(0);
+      setSelected('');
+      setUserInput('');
+      setResult(null);
+      setSummary([]);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
     return (
       <div className="mx-auto max-w-xl rounded-3xl border border-border/60 bg-surface p-6 text-center shadow-sm sm:p-8">
         {(isPerfect || isGood) && <Confetti />}
@@ -322,7 +335,7 @@ export default function QuizScreen({ session, progress, onAnswer, onFinish, onEx
         </div>
         <button onClick={onExit} className="icon-action grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border/70 bg-bg-tertiary/70 text-text-muted transition-[background-color,color] duration-150 hover:bg-border/60 hover:text-text-primary" aria-label="Thoát quiz" data-tooltip="Thoát quiz"><Icon.X /></button>
       </div>
-      <section className="card sm:p-7">
+      <section className="card sm:p-7" data-question-id={question.id}>
         <QuestionPrompt question={question} />
         {questionIsMcq(question) ? (
           <McqOptions question={question} selected={selected} result={result} onSelect={selectMcq} />

@@ -19,6 +19,36 @@ export const XP_REWARDS = {
   dailyGoal: 25,
 };
 
+/** Số trận Boss thắng mỗi ngày còn được cộng XP (thắng thêm vẫn tính bossWins, không cộng XP). */
+export const BOSS_XP_DAILY_LIMIT = 3;
+
+function normalizeXpClaims(progress, today) {
+  const claims = progress?.xpClaims;
+  return claims && claims.date === today && Array.isArray(claims.keys) ? claims.keys : [];
+}
+
+/** Kiểm tra một phần thưởng XP (vd `q:<questionId>`) đã được nhận trong ngày chưa. */
+export function isXpClaimed(progress, key, today) {
+  return normalizeXpClaims(progress, today).includes(key);
+}
+
+/**
+ * Đánh dấu đã nhận phần thưởng XP trong ngày (mutate `progress`). Trả về `true` nếu đây là lần nhận đầu.
+ * Dùng để chống cày XP: mỗi câu hỏi chỉ được cộng XP 1 lần/ngày, Boss tối đa BOSS_XP_DAILY_LIMIT lần/ngày.
+ * Danh sách tự làm mới mỗi ngày nên không phình dữ liệu.
+ */
+export function claimDailyXp(progress, key, today) {
+  const keys = normalizeXpClaims(progress, today);
+  if (keys.includes(key)) return false;
+  progress.xpClaims = { date: today, keys: [...keys, key] };
+  return true;
+}
+
+/** Số lần đã nhận phần thưởng có tiền tố (vd 'boss:') trong ngày. */
+export function countXpClaims(progress, prefix, today) {
+  return normalizeXpClaims(progress, today).filter((key) => key.startsWith(prefix)).length;
+}
+
 export const SRS_RATINGS = [
   { id: 'forgot', shortcut: '1', label: 'Quên', tone: 'bg-error-subtle text-error' },
   { id: 'hard', shortcut: '2', label: 'Khó', tone: 'bg-warning-subtle text-warning' },

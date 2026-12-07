@@ -8,7 +8,8 @@ import {
   SRS_ELIGIBLE_TYPES,
   calculateNextReview,
   createSrsEntry,
-  evaluateLessonMastery,
+  prepareQuizQuestions,
+  recordLessonRunAnswer,
   unsuspendSrsEntry,
 } from './lib/pedagogy.js';
 import {
@@ -24,10 +25,15 @@ import {
   trackStudyEvent,
 } from './lib/cloudSync.js';
 import {
+  BOSS_XP_DAILY_LIMIT,
   LESSONS,
   TYPING_TYPES,
   XP_REWARDS,
   addDays,
+  claimDailyXp,
+  countXpClaims,
+  isXpClaimed,
+  questionIsMcq,
   buildHashRoute,
   cloneProgressForUpdate,
   createInitialProgress,
@@ -590,14 +596,14 @@ export default function App() {
       return;
     }
     setCurrentBai(bai);
-    setQuizSession({ id: `lesson-${bai}-${Date.now()}`, kind: 'lesson', bai, questions: QUIZZES[bai].questions });
+    setQuizSession({ id: `lesson-${bai}-${Date.now()}`, kind: 'lesson', bai, questions: prepareQuizQuestions(QUIZZES[bai].questions) });
     setScreen('quiz');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const startCustomQuiz = (label, questions, bai = null) => {
     if (!questions?.length) return;
-    setQuizSession({ id: `practice-${Date.now()}`, kind: 'practice', label, bai, questions });
+    setQuizSession({ id: `practice-${Date.now()}`, kind: 'practice', label, bai, questions: prepareQuizQuestions(questions) });
     setScreen('quiz');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -605,7 +611,7 @@ export default function App() {
   const startWrongReview = (ids) => {
     const questions = ids.map((id) => ALL_QUESTIONS.find((item) => item.id === id)).filter(Boolean);
     if (!questions.length) return;
-    setQuizSession({ id: `wrong-${Date.now()}`, kind: 'wrong', bai: null, questions: shuffleArray(questions) });
+    setQuizSession({ id: `wrong-${Date.now()}`, kind: 'wrong', bai: null, questions: prepareQuizQuestions(questions) });
     setScreen('quiz');
   };
 
@@ -643,7 +649,11 @@ export default function App() {
 
   const recordAnswer = (question, userAnswer, result, mode) => {
     const isTypingQuestion = TYPING_TYPES.has(question.type);
-    const approxXp = isTypingQuestion ? (result.score >= 80 ? XP_REWARDS.typingHigh : result.score >= 60 ? XP_REWARDS.typingMid : 0) : (result.isCorrect ? XP_REWARDS.mcq : 0);
+    const xpKey = `q:${question.id}`;
+    const alreadyRewardedToday = isXpClaimed(progressRef.current, xpKey, localDate());
+    const approxXp = alreadyRewardedToday ? 0 : isTypingQuestion ? (result.score >= 80 ? XP_REWARDS.typingHigh : result.score >= 60 ? XP_REWARDS.typingMid : 0) : (result.isCorrect ? XP_REWARDS.mcq : 0);
+    // Lưu nội dung đáp án (không phải chữ A–D) vì vị trí đáp án được trộn mỗi lượt.
+    const answerText = questionIsMcq(question) ? (question.options?.find((option) => option.id === userAnswer)?.text || userAnswer) : userAnswer;
     trackStudyEvent({ eventType: 'quiz_answer', courseId: activeCourseId, bai: question.bai, questionId: question.id, isCorrect: result.isCorrect, xpEarned: approxXp, meta: { mode, type: question.type } });
     setProgress((previous) => {
       const next = cloneProgressForUpdate(previous, mode === 'lesson' ? question.bai : null);
@@ -654,6 +664,8 @@ export default function App() {
       if (isTyping) earned = result.score >= 80 ? XP_REWARDS.typingHigh : result.score >= 60 ? XP_REWARDS.typingMid : 0;
       else if (result.isCorrect) earned = XP_REWARDS.mcq;
       if (wasWrong && result.isCorrect) earned += XP_REWARDS.correction;
+      // Chống cày XP: mỗi câu chỉ được cộng XP lần đầu trả lời đúng trong ngày.
+      if (earned > 0 && !claimDailyXp(next, xpKey, today)) earned = 0;
       next.accuracy.total += 1;
       if (result.isCorrect) next.accuracy.correct += 1;
       next.correctStreak = result.isCorrect ? next.correctStreak + 1 : 0;
@@ -662,7 +674,7 @@ export default function App() {
         next.wrongAnswers = next.wrongAnswers.filter((item) => item.questionId !== question.id);
       } else {
         next.wrongCounts[question.id] = (next.wrongCounts[question.id] || 0) + 1;
-        const record = { questionId: question.id, userAnswer, score: result.score, updatedAt: new Date().toISOString() };
+        const record = { questionId: question.id, userAnswer: answerText, score: result.score, updatedAt: new Date().toISOString() };
         next.wrongAnswers = [...next.wrongAnswers.filter((item) => item.questionId !== question.id), record];
         next.wrongAnswersDetailed = [...next.wrongAnswersDetailed, {
           questionId: question.id,
@@ -683,7 +695,8 @@ export default function App() {
       }
 
       if (mode === 'lesson') {
-        const lesson = next.baiProgress[question.bai];
+        const totalQuestions = QUIZZES[question.bai].questions.length;
+        let lesson = next.baiProgress[question.bai];
         const wasAlreadyAttempted = lesson.attemptedIds.includes(question.id);
         lesson.attemptedIds = wasAlreadyAttempted ? lesson.attemptedIds : [...lesson.attemptedIds, question.id];
         if (!wasAlreadyAttempted && result.isCorrect && !lesson.firstAttemptCorrectIds.includes(question.id)) {
@@ -694,13 +707,19 @@ export default function App() {
           : lesson.correctIds.filter((id) => id !== question.id);
         lesson.quizDone = lesson.attemptedIds.length;
         lesson.quizCorrect = lesson.correctIds.length;
-        const mastery = evaluateLessonMastery(lesson, QUIZZES[question.bai].questions.length);
-        if (!lesson.completed && mastery.passed) {
-          lesson.completed = true;
-          earned += XP_REWARDS.lesson;
-          if (question.bai < LESSONS.length) next.unlockedBai = [...new Set([...next.unlockedBai, question.bai + 1])].sort((a, b) => a - b);
-        } else if (!lesson.completed && mastery.attempted >= mastery.totalQuestions && !wasAlreadyAttempted) {
-          setToast({ icon: '!', title: `Đạt ${mastery.accuracyPercent}% — chưa mở khóa bài tiếp`, description: `Cần đạt ≥ ${mastery.requiredPercent}% để hoàn thành & mở khóa bài tiếp theo.` });
+        // Mở khóa theo LƯỢT LÀM TRỌN BÀI: mỗi câu chỉ tính lần trả lời đầu tiên trong lượt.
+        const run = recordLessonRunAnswer(lesson, question.id, result.isCorrect, totalQuestions);
+        lesson = run.lesson;
+        next.baiProgress[question.bai] = lesson;
+        if (run.runCompleted && !lesson.completed) {
+          if (run.passed) {
+            lesson.completed = true;
+            earned += XP_REWARDS.lesson;
+            if (question.bai < LESSONS.length) next.unlockedBai = [...new Set([...next.unlockedBai, question.bai + 1])].sort((a, b) => a - b);
+            setToast({ icon: '✓', title: `Hoàn thành Bài ${question.bai} · ${run.runPercent}%`, description: question.bai < LESSONS.length ? `Đã mở khóa Bài ${question.bai + 1}. Thưởng ${XP_REWARDS.lesson} XP.` : `Thưởng ${XP_REWARDS.lesson} XP.` });
+          } else {
+            setToast({ icon: '!', title: `Lượt này đạt ${run.runPercent}% — chưa mở khóa bài tiếp`, description: `Cần ≥ 80% câu đúng ngay lần đầu trong một lượt làm trọn ${totalQuestions} câu. Ôn lại câu sai rồi làm lượt mới nhé!` });
+          }
         }
       }
 
@@ -730,17 +749,22 @@ export default function App() {
   };
 
   const recordBossWin = () => {
-    trackStudyEvent({ eventType: 'boss_win', courseId: activeCourseId, xpEarned: XP_REWARDS.boss });
+    const today = localDate();
+    const bossXp = countXpClaims(progressRef.current, 'boss:', today) < BOSS_XP_DAILY_LIMIT ? XP_REWARDS.boss : 0;
+    trackStudyEvent({ eventType: 'boss_win', courseId: activeCourseId, xpEarned: bossXp });
     setProgress((previous) => {
       const next = cloneProgressForUpdate(previous);
-      const today = updateStudyDate(next);
+      const day0 = updateStudyDate(next);
       next.bossWins += 1;
-      next.xp += XP_REWARDS.boss;
-      next.dailyXp[today] = (next.dailyXp[today] || 0) + XP_REWARDS.boss;
-      const weekKey = getWeekKey(today);
-      next.weeklyXP[weekKey] = (next.weeklyXP[weekKey] || 0) + XP_REWARDS.boss;
-      const day = next.studyDays[today] || { xp: 0, questions: 0 };
-      next.studyDays[today] = { ...day, xp: day.xp + XP_REWARDS.boss };
+      const winsToday = countXpClaims(next, 'boss:', day0);
+      const reward = winsToday < BOSS_XP_DAILY_LIMIT && claimDailyXp(next, `boss:${winsToday + 1}`, day0) ? XP_REWARDS.boss : 0;
+      if (!reward) setToast({ icon: '!', title: 'Thắng Boss!', description: `Hôm nay đã nhận đủ XP từ ${BOSS_XP_DAILY_LIMIT} trận Boss — trận này vẫn được tính vào thành tích.` });
+      next.xp += reward;
+      next.dailyXp[day0] = (next.dailyXp[day0] || 0) + reward;
+      const weekKey = getWeekKey(day0);
+      next.weeklyXP[weekKey] = (next.weeklyXP[weekKey] || 0) + reward;
+      const day = next.studyDays[day0] || { xp: 0, questions: 0 };
+      next.studyDays[day0] = { ...day, xp: day.xp + reward };
       const badges = evaluateAchievements(next);
       if (badges.length) { next.achievements = [...next.achievements, ...badges.map((badge) => badge.id)]; setToast(badges[0]); }
       return next;

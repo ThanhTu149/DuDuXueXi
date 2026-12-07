@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { QUIZZES } from '../data-loader.js';
 import { ProgressBar, SectionHeading, StatBox } from '../components/StudyUi.jsx';
-import { gradeTyping } from '../lib/pedagogy.js';
+import { gradeTyping, prepareQuizQuestions } from '../lib/pedagogy.js';
 import { LESSONS, questionIsMcq, shuffleArray } from '../lib/progressState.js';
 import { McqOptions, QuestionPrompt } from './QuizScreen.jsx';
 
@@ -19,7 +19,7 @@ export default function ExamScreen({ onRecord }) {
   const toggleBai = (bai) => setSelectedBais((items) => items.includes(bai) ? items.filter((item) => item !== bai) : [...items, bai]);
   const start = () => {
     const pool = selectedBais.flatMap((bai) => QUIZZES[bai]?.questions || []);
-    const selected = shuffleArray(pool).slice(0, Math.min(count, pool.length));
+    const selected = prepareQuizQuestions(shuffleArray(pool).slice(0, Math.min(count, pool.length)));
     if (!selected.length) return;
     setQuestions(selected);
     setAnswers({});
@@ -87,8 +87,8 @@ export default function ExamScreen({ onRecord }) {
             <article key={item.question.id} className={`rounded-xl border bg-bg-secondary p-4 ${item.isCorrect ? 'border-success' : 'border-error'}`}>
               <p className="text-xs font-bold text-text-muted">Câu {itemIndex + 1} · Bài {item.question.bai}</p>
               <p className="mt-1 font-bold">{item.question.question_vi}</p>
-              <p className="mt-2 text-sm"><strong>Trả lời:</strong> {item.answer}</p>
-              <p className="mt-1 text-sm"><strong>Đáp án:</strong> {questionIsMcq(item.question) ? item.question.correct_option : item.question.sample_answer}</p>
+              <p className="mt-2 text-sm"><strong>Trả lời:</strong> {questionIsMcq(item.question) ? (item.question.options?.find((option) => option.id === item.answer)?.text || item.answer) : item.answer}</p>
+              <p className="mt-1 text-sm"><strong>Đáp án:</strong> {questionIsMcq(item.question) ? item.question.options?.find((option) => option.id === item.question.correct_option)?.text : item.question.sample_answer}</p>
               <p className="mt-2 text-sm text-text-muted">{item.question.explanation?.why_correct}</p>
             </article>
           ))}

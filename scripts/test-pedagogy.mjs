@@ -12,7 +12,10 @@ import {
   gradeTyping,
   unsuspendSrsEntry,
   buildEntryPracticeQuestions,
+  prepareQuizQuestions,
+  recordLessonRunAnswer,
 } from '../src/lib/pedagogy.js';
+import { BOSS_XP_DAILY_LIMIT, claimDailyXp, countXpClaims, isXpClaimed } from '../src/lib/progressState.js';
 
 const bai01Quiz = JSON.parse(readFileSync(new URL('../data/quiz_bai01.json', import.meta.url), 'utf8'));
 const findQ = (id) => bai01Quiz.questions.find((q) => q.id === id);
@@ -134,11 +137,79 @@ test('getDueEntries enforces daily new-card cap and excludes suspended leeches',
   assert.equal(due.filter((d) => d.id.startsWith('new_')).length, DEFAULT_DAILY_NEW_CARDS);
 });
 
-test('evaluateLessonMastery requires >= 80% accuracy after attempting all questions', () => {
-  assert.equal(evaluateLessonMastery({ attemptedIds: Array.from({ length: 30 }, (_, i) => i), correctIds: [] }, 30).passed, false);
-  assert.equal(evaluateLessonMastery({ attemptedIds: Array.from({ length: 30 }, (_, i) => i), correctIds: Array.from({ length: 23 }, (_, i) => i) }, 30).passed, false);
-  assert.equal(evaluateLessonMastery({ attemptedIds: Array.from({ length: 24 }, (_, i) => i), correctIds: Array.from({ length: 24 }, (_, i) => i) }, 30).passed, false);
-  assert.equal(evaluateLessonMastery({ attemptedIds: Array.from({ length: 30 }, (_, i) => i), correctIds: Array.from({ length: 24 }, (_, i) => i) }, 30).passed, true);
+test('evaluateLessonMastery only unlocks after a completed run reaches >= 80%', () => {
+  const ids = Array.from({ length: 30 }, (_, i) => i);
+  // Legacy-style progress (all questions eventually correct by retrying) no longer unlocks on its own.
+  assert.equal(evaluateLessonMastery({ attemptedIds: ids, correctIds: ids }, 30).passed, false);
+  assert.equal(evaluateLessonMastery({ attemptedIds: ids, correctIds: ids, bestRunPercent: 77 }, 30).passed, false);
+  assert.equal(evaluateLessonMastery({ attemptedIds: ids, correctIds: [], bestRunPercent: 80 }, 30).passed, true);
+  assert.equal(evaluateLessonMastery({ bestRunPercent: 95 }, 0).passed, false);
+});
+
+test('recordLessonRunAnswer counts only the first answer per question within a run', () => {
+  let lesson = {};
+  // Wrong first, then retry correct: still counts as wrong for this run.
+  lesson = recordLessonRunAnswer(lesson, 'q1', false, 5).lesson;
+  const retry = recordLessonRunAnswer(lesson, 'q1', true, 5);
+  assert.equal(retry.counted, false);
+  lesson = retry.lesson;
+  for (const id of ['q2', 'q3', 'q4']) lesson = recordLessonRunAnswer(lesson, id, true, 5).lesson;
+  const last = recordLessonRunAnswer(lesson, 'q5', true, 5);
+  assert.equal(last.runCompleted, true);
+  assert.equal(last.runPercent, 80);
+  assert.equal(last.passed, true);
+  assert.equal(last.lesson.bestRunPercent, 80);
+  assert.equal(last.lesson.runsCompleted, 1);
+  assert.deepEqual(last.lesson.run, { answeredIds: [], correctIds: [] }, 'A completed run starts a fresh run');
+
+  // A worse second run never lowers the best score.
+  let second = last.lesson;
+  for (const id of ['q1', 'q2', 'q3', 'q4']) second = recordLessonRunAnswer(second, id, false, 5).lesson;
+  const end = recordLessonRunAnswer(second, 'q5', false, 5);
+  assert.equal(end.runPercent, 0);
+  assert.equal(end.passed, false);
+  assert.equal(end.lesson.bestRunPercent, 80);
+  assert.equal(end.lesson.lastRunPercent, 0);
+  assert.equal(end.lesson.runsCompleted, 2);
+
+  // Brute-force retrying wrong answers inside one run cannot reach the threshold.
+  let brute = {};
+  for (const id of ['a', 'b', 'c']) brute = recordLessonRunAnswer(brute, id, false, 4).lesson;
+  for (let i = 0; i < 5; i += 1) brute = recordLessonRunAnswer(brute, 'a', true, 4).lesson;
+  const bruteEnd = recordLessonRunAnswer(brute, 'd', true, 4);
+  assert.equal(bruteEnd.runPercent, 25);
+  assert.equal(bruteEnd.passed, false);
+});
+
+test('prepareQuizQuestions shuffles option positions but keeps option ids for grading', () => {
+  const questions = bai01Quiz.questions.filter((q) => Array.isArray(q.options) && q.options.length === 4);
+  let seed = 7;
+  const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const prepared = prepareQuizQuestions(questions, { random });
+  assert.equal(prepared.length, questions.length);
+  assert.notDeepEqual(prepared.map((q) => q.id), questions.map((q) => q.id), 'Question order should be shuffled');
+  let moved = 0;
+  for (const q of prepared) {
+    const original = questions.find((item) => item.id === q.id);
+    assert.deepEqual([...q.options].map((o) => o.id).sort(), original.options.map((o) => o.id).sort());
+    assert.equal(q.correct_option, original.correct_option);
+    assert.ok(q.options.some((o) => o.id === q.correct_option));
+    if (q.options.findIndex((o) => o.id === q.correct_option) !== original.options.findIndex((o) => o.id === original.correct_option)) moved += 1;
+  }
+  assert.ok(moved > questions.length / 2, `Correct answer position should change for most questions (moved ${moved}/${questions.length})`);
+  assert.equal(questions[0].options[0].id, 'A', 'Source data must not be mutated');
+});
+
+test('daily XP claims stop repeat-answer and boss farming', () => {
+  const progress = {};
+  assert.equal(claimDailyXp(progress, 'q:1', '2026-12-08'), true);
+  assert.equal(claimDailyXp(progress, 'q:1', '2026-12-08'), false);
+  assert.equal(isXpClaimed(progress, 'q:1', '2026-12-08'), true);
+  assert.equal(isXpClaimed(progress, 'q:1', '2026-12-09'), false, 'Claims reset on a new day');
+  assert.equal(claimDailyXp(progress, 'q:1', '2026-12-09'), true);
+  assert.deepEqual(progress.xpClaims, { date: '2026-12-09', keys: ['q:1'] }, 'Old days are dropped to keep progress small');
+  for (let i = 1; i <= BOSS_XP_DAILY_LIMIT; i += 1) claimDailyXp(progress, `boss:${i}`, '2026-12-09');
+  assert.equal(countXpClaims(progress, 'boss:', '2026-12-09'), BOSS_XP_DAILY_LIMIT);
 });
 
 test('gradeDictation rejects single-char error on <= 10-char sentences and returns char diff', () => {
@@ -174,6 +245,12 @@ test('buildEntryPracticeQuestions generates MCQ and grammar production drills co
   assert.equal(wordQs.length, 4);
   assert.equal(wordQs[0].type, 'mcq_meaning_zh_to_vi');
   assert.equal(wordQs[0].options.length, 4);
+
+  // Distractors must vary between questions (previously every question reused the same 3 words).
+  const bigPool = Array.from({ length: 12 }, (_, i) => ({ id: `w${String(i).padStart(2, '0')}`, bai: 1, type: 'word', word_zh: `字${i}`, pinyin: `zi${i}`, meaning_vi: `nghĩa ${i}` }));
+  const variedQs = buildEntryPracticeQuestions(bigPool, { bai: 1, types: ['word'], limit: 20 });
+  const distractorSets = new Set(variedQs.map((q) => q.options.filter((o) => o.id !== q.correct_option).map((o) => o.text).sort().join('|')));
+  assert.ok(distractorSets.size >= variedQs.length - 2, `Distractor sets should differ per question (got ${distractorSets.size}/${variedQs.length})`);
 
   const grammarQs = buildEntryPracticeQuestions(sampleEntries, { bai: 1, types: ['grammar'], limit: 10 });
   assert.equal(grammarQs.length, 1);

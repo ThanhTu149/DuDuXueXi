@@ -55,6 +55,17 @@ export function mergeDailyState(merged, older, newer) {
       merged[countKey] = Number(source[countKey]) || 0;
     }
   }
+  const oClaims = older.xpClaims;
+  const nClaims = newer.xpClaims;
+  if (isPlainObject(oClaims) || isPlainObject(nClaims)) {
+    const oDay = String(oClaims?.date || '');
+    const nDay = String(nClaims?.date || '');
+    if (oDay === nDay) {
+      merged.xpClaims = { date: nDay, keys: [...new Set([...(oClaims?.keys || []), ...(nClaims?.keys || [])])] };
+    } else {
+      merged.xpClaims = oDay > nDay ? oClaims : nClaims;
+    }
+  }
   return merged;
 }
 
@@ -138,6 +149,8 @@ export function mergeServerProgress(existing, incoming) {
         firstAttemptCorrectIds,
         quizDone: Math.max(Number(o.quizDone) || 0, Number(n.quizDone) || 0, attemptedIds.length),
         quizCorrect: Math.max(Number(o.quizCorrect) || 0, Number(n.quizCorrect) || 0, correctIds.length),
+        bestRunPercent: Math.max(Number(o.bestRunPercent) || 0, Number(n.bestRunPercent) || 0),
+        runsCompleted: Math.max(Number(o.runsCompleted) || 0, Number(n.runsCompleted) || 0),
       };
     }
     merged.baiProgress = bp;

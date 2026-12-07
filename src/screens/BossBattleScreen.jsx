@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { QUIZZES } from '../data-loader.js';
 import { EmptyState, Icon, SectionHeading } from '../components/StudyUi.jsx';
-import { gradeTyping } from '../lib/pedagogy.js';
+import { gradeTyping, prepareQuizQuestions } from '../lib/pedagogy.js';
 import { LESSONS, XP_REWARDS, questionIsMcq, shuffleArray } from '../lib/progressState.js';
 import { McqOptions, QuestionPrompt, TypingInput } from './QuizScreen.jsx';
 
 export default function BossBattleScreen({ progress, onRecord, onWin }) {
   const eligibleBais = LESSONS.filter((bai) => progress.baiProgress[bai]?.completed);
   const poolBais = eligibleBais.length ? eligibleBais : LESSONS.slice(0, 1);
-  const pickPool = () => shuffleArray(poolBais.flatMap((bai) => QUIZZES[bai]?.questions || []).filter((question) => ['apply', 'synthesize'].includes(question.level))).slice(0, 10);
+  const pickPool = () => prepareQuizQuestions(poolBais.flatMap((bai) => QUIZZES[bai]?.questions || []).filter((question) => ['apply', 'synthesize'].includes(question.level))).slice(0, 10);
 
   const [questions, setQuestions] = useState(pickPool);
   const [index, setIndex] = useState(0);

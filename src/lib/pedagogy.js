@@ -585,7 +585,11 @@ export function evaluateLessonMastery(lessonProgress = {}, totalQuestions = 0) {
     ? lessonProgress.correctIds.length
     : (Number(lessonProgress?.quizCorrect) || 0);
   const accuracy = totalQuestions > 0 ? correct / totalQuestions : 0;
-  const passed = totalQuestions > 0 && attempted >= totalQuestions && accuracy >= MASTERY_THRESHOLD;
+  const bestRunPercent = Number.isFinite(Number(lessonProgress?.bestRunPercent)) ? Number(lessonProgress.bestRunPercent) : null;
+  const run = lessonProgress?.run;
+  // Chỉ mở khóa khi có ÍT NHẤT MỘT lượt làm trọn bài đạt ngưỡng (tính câu trả lời đầu tiên của mỗi câu
+  // trong lượt đó). Làm lại câu sai cho tới khi đúng không còn đẩy điểm lên 100% được nữa.
+  const passed = totalQuestions > 0 && bestRunPercent !== null && bestRunPercent >= Math.round(MASTERY_THRESHOLD * 100);
   return {
     passed,
     attempted,
@@ -594,7 +598,71 @@ export function evaluateLessonMastery(lessonProgress = {}, totalQuestions = 0) {
     accuracy,
     accuracyPercent: Math.round(accuracy * 100),
     requiredPercent: Math.round(MASTERY_THRESHOLD * 100),
+    bestRunPercent,
+    runsCompleted: Math.max(0, Number(lessonProgress?.runsCompleted) || 0),
+    runAnswered: Array.isArray(run?.answeredIds) ? run.answeredIds.length : 0,
   };
+}
+
+/**
+ * Ghi một câu trả lời vào "lượt làm bài" hiện tại của bài học.
+ * - Mỗi câu chỉ tính LẦN TRẢ LỜI ĐẦU TIÊN trong lượt; trả lời lại trong cùng lượt bị bỏ qua.
+ * - Lượt được giữ khi thoát giữa chừng, và kết thúc khi đã trả lời đủ mọi câu của bài.
+ * - Khi lượt kết thúc: cập nhật `bestRunPercent`, `lastRunPercent`, `runsCompleted` rồi mở lượt mới.
+ * Trả về bản sao bài học (không sửa đối tượng gốc).
+ */
+export function recordLessonRunAnswer(lessonProgress = {}, questionId, isCorrect, totalQuestions = 0) {
+  const lesson = { ...lessonProgress };
+  const run = {
+    answeredIds: Array.isArray(lesson.run?.answeredIds) ? [...lesson.run.answeredIds] : [],
+    correctIds: Array.isArray(lesson.run?.correctIds) ? [...lesson.run.correctIds] : [],
+  };
+  if (!questionId || run.answeredIds.includes(questionId)) {
+    lesson.run = run;
+    return { lesson, counted: false, runCompleted: false, runPercent: null, passed: false };
+  }
+  run.answeredIds.push(questionId);
+  if (isCorrect) run.correctIds.push(questionId);
+
+  if (totalQuestions > 0 && run.answeredIds.length >= totalQuestions) {
+    const runPercent = Math.round((run.correctIds.length / totalQuestions) * 100);
+    lesson.lastRunPercent = runPercent;
+    lesson.bestRunPercent = Math.max(Number(lesson.bestRunPercent) || 0, runPercent);
+    lesson.runsCompleted = (Number(lesson.runsCompleted) || 0) + 1;
+    lesson.run = { answeredIds: [], correctIds: [] };
+    return { lesson, counted: true, runCompleted: true, runPercent, passed: runPercent >= Math.round(MASTERY_THRESHOLD * 100) };
+  }
+  lesson.run = run;
+  return { lesson, counted: true, runCompleted: false, runPercent: null, passed: false };
+}
+
+/** Trộn ngẫu nhiên mảng (Fisher–Yates) với nguồn ngẫu nhiên tuỳ chọn (để kiểm thử xác định). */
+export function shuffleWith(items = [], random = Math.random) {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/**
+ * Chuẩn bị bộ câu hỏi cho một lượt quiz: trộn thứ tự câu và thứ tự đáp án trắc nghiệm.
+ * Giữ nguyên `id` của từng đáp án (để chấm điểm, lưu sổ câu sai), chỉ đổi vị trí hiển thị —
+ * nhãn A/B/C/D và phím 1–4 được gán theo vị trí trên màn hình.
+ */
+export function prepareQuizQuestions(questions = [], { shuffleOrder = true, random = Math.random } = {}) {
+  const list = (Array.isArray(questions) ? questions : []).filter(Boolean).map((question) => (
+    Array.isArray(question.options) && question.options.length > 1
+      ? { ...question, options: shuffleWith(question.options, random) }
+      : question
+  ));
+  return shuffleOrder ? shuffleWith(list, random) : list;
+}
+
+/** Nhãn hiển thị theo vị trí đáp án (A, B, C, D…). */
+export function optionLabel(index) {
+  return String.fromCharCode(65 + Math.max(0, index));
 }
 
 /* -------------------------------------------------------------------------- */
@@ -675,9 +743,11 @@ export function buildEntryPracticeQuestions(entries = [], { bai = null, limit = 
     if (entry.type === 'word' && entry.word_zh && entry.meaning_vi) {
       const distractors = wordPool
         .filter((other) => other.id !== entry.id && other.meaning_vi !== entry.meaning_vi)
-        .sort((a, b) => a.id.localeCompare(b.id))
+        // Mỗi câu có bộ đáp án sai riêng (ổn định theo cặp từ) — trước đây mọi câu dùng chung 3 từ đầu danh sách.
+        .map((other) => ({ other, rank: hashSeed(`${entry.id}|${other.id}`) }))
+        .sort((a, b) => a.rank - b.rank)
         .slice(0, 3)
-        .map((d) => d.meaning_vi);
+        .map(({ other }) => other.meaning_vi);
 
       if (distractors.length >= 3) {
         const seed = [...entry.id].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);

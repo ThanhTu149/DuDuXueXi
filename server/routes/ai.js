@@ -40,12 +40,46 @@ async function readUpstreamJson(response) {
   }
 }
 
+/**
+ * Đọc lý do 429 thật từ Google (google.rpc.QuotaFailure + RetryInfo) để báo đúng cho người dùng:
+ * hết lượt trong ngày, vượt lượt/phút, vượt token/phút hay model không có hạn mức miễn phí.
+ */
+export function describeGeminiQuota(data, retryAfterHeader = null) {
+  const details = Array.isArray(data?.error?.details) ? data.error.details : [];
+  const violations = details.flatMap((item) => (Array.isArray(item?.violations) ? item.violations : []));
+  const retryInfo = details.find((item) => typeof item?.retryDelay === 'string');
+  const retryFromBody = retryInfo ? Math.ceil(Number.parseFloat(retryInfo.retryDelay)) : NaN;
+  const retryFromHeader = Number.parseInt(retryAfterHeader, 10);
+  const retryAfterSec = Number.isFinite(retryFromBody) ? retryFromBody : (Number.isFinite(retryFromHeader) ? retryFromHeader : null);
+
+  const first = violations[0] || {};
+  const quotaId = String(first.quotaId || first.quotaMetric || '');
+  const model = first.quotaDimensions?.model || null;
+  const limit = first.quotaValue !== undefined ? Number(first.quotaValue) : null;
+  const modelLabel = model ? ` của model ${model}` : '';
+  let kind = 'unknown';
+  if (limit === 0) kind = 'no_free_tier';
+  else if (/PerDay/i.test(quotaId)) kind = 'per_day';
+  else if (/Token/i.test(quotaId)) kind = 'tokens_per_minute';
+  else if (/PerMinute/i.test(quotaId)) kind = 'per_minute';
+
+  const waitText = retryAfterSec ? ` Thử lại sau khoảng ${retryAfterSec} giây.` : ' Vui lòng thử lại sau ít giây.';
+  const messages = {
+    no_free_tier: `Gemini key này không có hạn mức miễn phí${modelLabel}. Hãy chọn model khác trong Hồ sơ > Cài đặt hoặc bật thanh toán cho key.`,
+    per_day: `Gemini key đã dùng hết lượt miễn phí trong ngày${modelLabel}${limit ? ` (${limit} lượt/ngày)` : ''}. Lượt được cấp lại khoảng 14–15h chiều giờ Việt Nam; trong lúc chờ có thể đổi sang model khác trong Hồ sơ > Cài đặt.`,
+    tokens_per_minute: `Đang vượt giới hạn token mỗi phút${modelLabel}${limit ? ` (${limit.toLocaleString('en-US')} token/phút)` : ''} — câu hỏi hoặc lịch sử trò chuyện quá dài.${waitText} Xoá bớt lịch sử chat sẽ đỡ hơn.`,
+    per_minute: `Đang gửi quá nhanh so với giới hạn${limit ? ` ${limit} lượt/phút` : ' lượt/phút'}${modelLabel}.${waitText}`,
+    unknown: `Gemini đang giới hạn lượt gọi${modelLabel}.${waitText}`,
+  };
+  return { kind, model, limit, quotaId: quotaId || null, retryAfterSec, message: messages[kind] };
+}
+
 function mapGeminiUpstreamError(response, data) {
   const status = response.status;
   const detail = data?.error?.message || response.statusText || `HTTP ${status}`;
   if (status === 429) {
-    const retryAfter = response.headers.get('Retry-After');
-    return new ApiError(429, 'gemini_rate_limit', 'Gemini đang giới hạn lượt gọi. Vui lòng thử lại sau ít giây.', { detail, retryAfter });
+    const quota = describeGeminiQuota(data, response.headers.get('Retry-After'));
+    return new ApiError(429, 'gemini_rate_limit', quota.message, { detail, ...quota });
   }
   if (status === 401 || (status === 400 && /api.?key|key.*invalid/i.test(detail))) {
     return new ApiError(400, 'gemini_auth', 'API key Gemini không hợp lệ. Vui lòng kiểm tra lại trong Cài đặt.', { detail });

@@ -3,11 +3,14 @@
  *   npm run build && node scripts/test-fullstack-e2e.mjs
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import puppeteer from 'puppeteer';
 import { createApp } from '../server/app.js';
+
+const bai01Quiz = JSON.parse(readFileSync(new URL('../data/quiz_bai01.json', import.meta.url), 'utf8'));
 
 const tempDir = await mkdtemp(path.join(tmpdir(), 'dudu-fullstack-e2e-'));
 const dbPath = path.join(tempDir, 'test.sqlite');
@@ -107,14 +110,26 @@ try {
   await page1.setViewport({ width: 1440, height: 900 });
 
   // Làm 1 câu quiz để kiếm XP (và kích hoạt đồng bộ tiến độ lên SQLite)
+  // Đáp án và thứ tự câu được trộn mỗi lượt: đọc id câu hiện tại rồi trả lời đúng theo dữ liệu gốc.
+  const answerCurrentCorrectly = async (page) => {
+    await page.waitForSelector('main section[data-question-id]');
+    const questionId = await page.$eval('main section[data-question-id]', (el) => el.dataset.questionId);
+    const question = bai01Quiz.questions.find((item) => item.id === questionId);
+    assert.ok(question, `Không tìm thấy câu ${questionId} trong dữ liệu Bài 1`);
+    if (Array.isArray(question.options) && question.options.length) {
+      const correctText = question.options.find((option) => option.id === question.correct_option).text;
+      await page.evaluate((text) => {
+        const buttons = [...document.querySelectorAll('main section[data-question-id] button')];
+        buttons.find((b) => b.querySelector('span.min-w-0')?.textContent.trim() === text)?.click();
+      }, correctText);
+    } else {
+      await page.type('main section[data-question-id] textarea', question.sample_answer);
+      await clickButton(page, 'Kiểm tra');
+    }
+    await page.waitForFunction(() => document.querySelector('main')?.textContent.includes('Chính xác!'));
+  };
   await clickButton(page1, 'Quiz');
-  await page1.waitForFunction(() => [...document.querySelectorAll('main section button')].some((b) => /^[ABCD]/.test(b.textContent.trim())));
-  await page1.evaluate(() => {
-    // Chọn đáp án A của câu 1 (变化 = thay đổi; sự thay đổi -> đúng +10 XP!)
-    const opt = [...document.querySelectorAll('main section button')].find((b) => b.textContent.trim().startsWith('A'));
-    opt?.click();
-  });
-  await page1.waitForFunction(() => document.querySelector('main')?.textContent.includes('Chính xác!') || document.querySelector('main')?.textContent.includes('Chưa đúng'));
+  await answerCurrentCorrectly(page1);
   const waitForCloudAnswers = (count) => page1.waitForFunction(async (expected) => {
     const result = await (await fetch('/api/progress/hanngu-tap2')).json();
     return result.progress?.todayCount === expected;
@@ -124,7 +139,7 @@ try {
   await page1.waitForFunction(() => document.querySelector('main [role="progressbar"]')?.getAttribute('aria-label').startsWith('Tiến độ câu 2 '));
   // Offline study events are queued locally, then replayed after reconnect.
   await page1.evaluate(() => { window.duduTestBlockedPath = '/api/events'; });
-  await page1.keyboard.press('1');
+  await answerCurrentCorrectly(page1);
   await waitForCloudAnswers(2);
   await page1.waitForFunction(() => JSON.parse(localStorage.getItem('dudu-cloud-events-v1') || 'null')?.events?.length === 1);
   await page1.evaluate(() => {

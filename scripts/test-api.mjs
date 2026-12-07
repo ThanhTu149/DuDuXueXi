@@ -11,6 +11,7 @@ import { createApp } from '../server/app.js';
 import { createConfig } from '../server/config.js';
 import { getIsoWeekKey } from '../server/db/database.js';
 import { DAILY_EVENT_XP_CAP, EVENT_XP_CAPS, mergeServerProgress } from '../server/routes/sync.js';
+import { describeGeminiQuota } from '../server/routes/ai.js';
 import { isPristineProgress, mergeLocalAndCloudProgress } from '../src/lib/cloudSync.js';
 import { backupSqliteDatabase } from './backup-db.mjs';
 
@@ -512,6 +513,28 @@ try {
   assert.deepEqual(mergedBoth.bookmarks.sort(), ['bai01_w001', 'bai01_w002']);
   assert.deepEqual(mergedBoth.achievements.sort(), ['first_lesson', 'streak_3']);
 
+  // 10a. Gemini 429 parser: phân biệt hết lượt/phút, token/phút, không có hạn mức miễn phí
+  const perMinute = describeGeminiQuota({ error: { details: [{ violations: [{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier', quotaValue: '10', quotaDimensions: { model: 'gemini-2.5-pro' } }] }] } }, '12');
+  assert.equal(perMinute.kind, 'per_minute');
+  assert.equal(perMinute.retryAfterSec, 12);
+  assert.match(perMinute.message, /10 lượt\/phút/);
+  assert.equal(describeGeminiQuota({ error: { details: [{ violations: [{ quotaId: 'GenerateContentInputTokensPerModelPerMinute-FreeTier', quotaValue: '250000' }] }] } }).kind, 'tokens_per_minute');
+  assert.equal(describeGeminiQuota({ error: { details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '0' }] }] } }).kind, 'no_free_tier');
+  assert.equal(describeGeminiQuota({}).kind, 'unknown');
+
+  // 10b-pre. Tiến độ bài theo lượt làm: giữ lượt tốt nhất khi gộp 2 thiết bị
+  const runMerge = mergeServerProgress(
+    { baiProgress: { 1: { bestRunPercent: 85, runsCompleted: 2 } }, _savedAt: '2026-11-25T01:00:00.000Z' },
+    { baiProgress: { 1: { bestRunPercent: 60, runsCompleted: 1 } }, _savedAt: '2026-11-25T02:00:00.000Z' },
+  );
+  assert.equal(runMerge.baiProgress['1'].bestRunPercent, 85);
+  assert.equal(runMerge.baiProgress['1'].runsCompleted, 2);
+  const claimsMerge = mergeServerProgress(
+    { xpClaims: { date: '2026-12-08', keys: ['q:1'] } },
+    { xpClaims: { date: '2026-12-08', keys: ['q:2'] }, _savedAt: '2026-12-08T05:00:00.000Z' },
+  );
+  assert.deepEqual(claimsMerge.xpClaims.keys.sort(), ['q:1', 'q:2']);
+
   // 10b. Chuỗi ngày theo ngày học gần nhất (không max mù quáng, không để máy cũ xoá chuỗi)
   const staleHighStreak = { xp: 300, streak: 9, lastStudyDate: '2026-11-20', todayDate: '2026-11-20', todayCount: 30, _savedAt: '2026-11-20T10:00:00.000Z' };
   const resetAfterGap = { xp: 320, streak: 1, lastStudyDate: '2026-11-25', todayDate: '2026-11-25', todayCount: 3, _savedAt: '2026-11-25T10:00:00.000Z' };
@@ -573,9 +596,24 @@ try {
   const aiAddr = await aiQuotaApp.listen(0, '127.0.0.1');
   const origFetch = globalThis.fetch;
   let failNextGemini = false;
+  let quotaNextGemini = false;
   try {
     globalThis.fetch = async (url, options) => {
       if (String(url).startsWith('https://generativelanguage.googleapis.com/')) {
+        if (quotaNextGemini) {
+          quotaNextGemini = false;
+          return new Response(JSON.stringify({
+            error: {
+              code: 429,
+              status: 'RESOURCE_EXHAUSTED',
+              message: 'You exceeded your current quota.',
+              details: [
+                { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_requests', quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaDimensions: { model: 'gemini-2.5-flash', location: 'global' }, quotaValue: '250' }] },
+                { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '41s' },
+              ],
+            },
+          }), { status: 429, headers: { 'Content-Type': 'application/json' } });
+        }
         if (failNextGemini) {
           failNextGemini = false;
           return new Response(JSON.stringify({ error: { message: 'overloaded' } }), { status: 503, headers: { 'Content-Type': 'application/json' } });
@@ -601,6 +639,17 @@ try {
     const statusAfterFail = await aiClient.req('/api/ai/status');
     assert.equal(statusAfterFail.data.dailyQuota.remainingRequests, 2, 'Lỗi upstream không được ăn mất quota AI');
     assert.equal(statusAfterFail.data.dailyQuota.usedChars, 0);
+
+    // Google trả 429 hết lượt/ngày: báo rõ lý do + model, không trừ quota dùng chung
+    quotaNextGemini = true;
+    const quotaFail = await aiClient.req('/api/ai/tutor', { method: 'POST', body: { message: 'het quota' } });
+    assert.equal(quotaFail.status, 429);
+    assert.equal(quotaFail.data.error.code, 'gemini_rate_limit');
+    assert.match(quotaFail.data.error.message, /hết lượt miễn phí trong ngày/);
+    assert.match(quotaFail.data.error.message, /gemini-2\.5-flash/);
+    assert.equal(quotaFail.data.error.details.kind, 'per_day');
+    assert.equal(quotaFail.data.error.details.retryAfterSec, 41);
+    assert.equal((await aiClient.req('/api/ai/status')).data.dailyQuota.remainingRequests, 2);
 
     assert.equal((await aiClient.req('/api/ai/tutor', { method: 'POST', body: { message: 'Cau 1' } })).status, 200);
     assert.equal((await aiClient.req('/api/ai/tutor', { method: 'POST', body: { message: 'Cau 2' } })).status, 200);
