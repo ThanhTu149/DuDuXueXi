@@ -206,6 +206,8 @@ import {
 
 const PENDING_QUEUE_KEY = 'dudu-cloud-pending-v1';
 const CLOUD_OWNER_KEY = 'dudu-cloud-owner-v1';
+const EVENTS_QUEUE_KEY = 'dudu-cloud-events-v1';
+const MAX_QUEUED_EVENTS = 300;
 
 const state = {
   initialized: false,
@@ -277,6 +279,61 @@ function markPending(id, type) {
 
 function canWriteCloud() {
   return !signingOut && state.authenticated && state.serverAvailable && Boolean(confirmedOwner && confirmedOwner === state.user?.id);
+}
+
+/* ------------------------------------------------------------------ */
+/* Hàng đợi sự kiện học tập khi mất mạng                                  */
+/* ------------------------------------------------------------------ */
+
+function readEventQueue() {
+  const raw = readLocalJson(EVENTS_QUEUE_KEY, null);
+  if (!isPlainObject(raw) || !Array.isArray(raw.events)) return { owner: null, events: [] };
+  return { owner: typeof raw.owner === 'string' ? raw.owner : null, events: raw.events.filter(isPlainObject) };
+}
+
+function writeEventQueue(queue) {
+  if (!queue.events.length) removeLocalValue(EVENTS_QUEUE_KEY);
+  else writeLocalJsonSafe(EVENTS_QUEUE_KEY, { owner: queue.owner, events: queue.events.slice(-MAX_QUEUED_EVENTS) });
+}
+
+function enqueueStudyEvent(payload, owner) {
+  const queue = readEventQueue();
+  const events = queue.owner === owner ? queue.events : [];
+  events.push({ ...payload, meta: { ...(isPlainObject(payload.meta) ? payload.meta : {}), queuedAt: new Date().toISOString() } });
+  writeEventQueue({ owner, events });
+}
+
+/** Số sự kiện học tập đang chờ gửi (dùng cho kiểm thử/hiển thị). */
+export function getQueuedEventCount() {
+  return readEventQueue().events.length;
+}
+
+/**
+ * Gửi lại các sự kiện đã ghi khi offline, theo đúng thứ tự. Dừng ở lỗi mạng đầu tiên và giữ phần còn lại.
+ * Hàng đợi của tài khoản khác bị bỏ để không ghi nhầm XP sang người dùng hiện tại.
+ */
+export async function flushQueuedStudyEvents(owner = confirmedOwner) {
+  if (!owner) return 0;
+  const queue = readEventQueue();
+  if (!queue.events.length) return 0;
+  if (queue.owner !== owner) {
+    writeEventQueue({ owner: null, events: [] });
+    return 0;
+  }
+  let sent = 0;
+  for (const event of queue.events) {
+    if (signingOut || confirmedOwner !== owner) break;
+    try {
+      await pushStudyEvent(event, owner);
+      sent += 1;
+    } catch (error) {
+      if (error?.code === 'network' || error?.code === 'timeout' || error?.status === 429 || error?.status >= 500) break;
+      sent += 1; // Lỗi dữ liệu (400/401/409): bỏ sự kiện hỏng, không chặn cả hàng.
+    }
+  }
+  const latest = readEventQueue();
+  writeEventQueue({ owner, events: latest.owner === owner ? latest.events.slice(sent) : [] });
+  return sent;
 }
 
 async function flushPendingSettings() {
@@ -413,10 +470,15 @@ export async function syncAllWithCloud({ onCloudDataApplied } = {}) {
         await clearAllProgress();
         await saveSettings({ geminiApiKey: null, activeCourseId: BUILT_IN_COURSE_ID, recentCourseIds: [] });
         writePendingQueue(emptyPendingQueue());
+        writeEventQueue({ owner: null, events: [] });
       }
       if (signingOut) return null;
       writeLocalValueSafe(CLOUD_OWNER_KEY, boot.user.id);
       confirmedOwner = boot.user.id;
+
+      // Gửi sự kiện học offline TRƯỚC khi đẩy tiến độ để máy chủ tính đúng trần XP đã xác thực.
+      await flushQueuedStudyEvents(boot.user.id).catch(() => 0);
+      if (signingOut) return null;
 
       const pending = readPendingQueue();
       const deletedIds = new Set(pending.deletedCourseIds);
@@ -694,6 +756,7 @@ async function finishSignOut({ wipeLocal, endSession }) {
     await saveSettings({ activeCourseId: BUILT_IN_COURSE_ID, recentCourseIds: [], geminiApiKey: null }).catch(() => {});
     removeLocalValue(CLOUD_OWNER_KEY);
     writePendingQueue(emptyPendingQueue());
+    writeEventQueue({ owner: null, events: [] });
   }
   setState({
     authenticated: false,
@@ -809,9 +872,15 @@ export async function syncSettingsToCloud(patch) {
   } catch { /* The queued patch is retried after reconnect or manual sync. */ }
 }
 
-/** Ghi nhận sự kiện học tập lên server để thống kê (không chặn UI nếu lỗi). */
+/** Ghi nhận sự kiện học tập lên server (không chặn UI). Mất mạng thì xếp hàng, có mạng gửi lại. */
 export function trackStudyEvent(payload) {
-  if (!canWriteCloud()) return;
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-  pushStudyEvent(payload, confirmedOwner).catch(() => {});
+  if (!canWriteCloud() || !isPlainObject(payload)) return;
+  const owner = confirmedOwner;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    enqueueStudyEvent(payload, owner);
+    return;
+  }
+  pushStudyEvent(payload, owner).catch((error) => {
+    if (error?.code === 'network' || error?.code === 'timeout' || error?.status >= 500) enqueueStudyEvent(payload, owner);
+  });
 }

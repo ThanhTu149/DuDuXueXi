@@ -553,6 +553,14 @@ html { -webkit-tap-highlight-color: transparent; }
     font-weight: 600;
   }
 
+  .dudu-light-header-login {
+    min-height: 38px;
+    padding: 0 14px;
+    border-radius: var(--radius-lg);
+    font-size: 13px;
+    font-weight: 700;
+  }
+
   .dudu-light-search:hover, .dudu-light-theme:hover, .dudu-light-shortcut:hover {
     border-color: var(--border-strong);
   }
@@ -596,6 +604,20 @@ html { -webkit-tap-highlight-color: transparent; }
   .dudu-light-nav button[aria-current="page"] {
     font-weight: 700;
   }
+
+  /* DuDuVip Sáng: điểm nhấn Bạch Ngọc Hoàng Kim trên thanh bên V2 */
+  .dudu-light-vip {
+    border-right-color: #EAD9B0;
+    background: linear-gradient(180deg, #FFFDF7 0%, #FFF8EA 100%);
+  }
+
+  .dudu-light-vip .dudu-light-nav button:hover,
+  .dudu-light-vip .dudu-light-nav button[aria-current="page"] {
+    color: #8C5E0C;
+    background: #FDF3D7;
+  }
+
+  .dudu-light-vip .dudu-light-account { border-color: #E6CF95; }
 
   .dudu-light-account {
     display: flex;

@@ -122,8 +122,18 @@ try {
   await waitForCloudAnswers(1);
   await clickButton(page1, 'Tiếp');
   await page1.waitForFunction(() => document.querySelector('main [role="progressbar"]')?.getAttribute('aria-label').startsWith('Tiến độ câu 2 '));
+  // Offline study events are queued locally, then replayed after reconnect.
+  await page1.evaluate(() => { window.duduTestBlockedPath = '/api/events'; });
   await page1.keyboard.press('1');
   await waitForCloudAnswers(2);
+  await page1.waitForFunction(() => JSON.parse(localStorage.getItem('dudu-cloud-events-v1') || 'null')?.events?.length === 1);
+  await page1.evaluate(() => {
+    window.duduTestBlockedPath = null;
+    window.dispatchEvent(new Event('online'));
+  });
+  await page1.waitForFunction(() => !localStorage.getItem('dudu-cloud-events-v1'), { timeout: 10000 });
+  const quizEvents = app.db.prepare("SELECT COUNT(*) AS n FROM study_events WHERE event_type = 'quiz_answer'").get().n;
+  assert.equal(quizEvents, 2, `Sự kiện học offline phải được gửi lại khi có mạng, nhận ${quizEvents}`);
   await page1.click('button[aria-label="Thoát quiz"]');
   const dbProg = app.db.prepare("SELECT xp FROM user_progress WHERE course_id = 'hanngu-tap2'").get();
   assert.ok(dbProg && dbProg.xp >= 10, `Tiến độ XP phải được đồng bộ lên SQLite, nhận: ${JSON.stringify(dbProg)}`);

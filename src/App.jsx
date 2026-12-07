@@ -132,6 +132,8 @@ export default function App() {
   const [isVip, setIsVip] = useState(() => Boolean(readStorage('dudu-vip-preview', false)));
   const [vipModalOpen, setVipModalOpen] = useState(false);
   const lightHome = screen === 'home' && effectiveTheme === 'light';
+  // Chế độ Sáng dùng chung khung V2 (thanh bên + header) cho mọi màn hình để không bị nhảy layout.
+  const lightShell = effectiveTheme === 'light';
 
   const setVipMode = useCallback((nextVal) => {
     const val = Boolean(nextVal);
@@ -1001,12 +1003,12 @@ export default function App() {
         <a href="#main-content" className="skip-link">Bỏ qua menu, đến nội dung chính</a>
         {!online && <div role="status" className="fixed inset-x-0 top-0 z-[120] bg-warning-subtle px-4 py-1.5 text-center text-xs font-semibold text-warning">Mất kết nối mạng — bài học đã tải vẫn dùng được, tính năng tạo nội dung bằng AI sẽ tạm chờ.</div>}
         <BackgroundLayer settings={progress.settings} customBackground={customBackground} effectiveTheme={effectiveTheme} />
-        {lightHome
-          ? <LightDashboardSidebar onNavigate={navigate} mobileOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} user={cloud.authenticated ? cloud.user : null} isVip={isVip} onOpenVip={() => setVipModalOpen(true)} onSignOut={handleSignOut} onOpenAuth={openAuth} />
+        {lightShell
+          ? <LightDashboardSidebar screen={screen} onNavigate={navigate} mobileOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} user={cloud.authenticated ? cloud.user : null} isVip={isVip} onOpenVip={() => setVipModalOpen(true)} onSignOut={handleSignOut} onOpenAuth={openAuth} />
           : <Sidebar screen={screen} progress={progress} onNavigate={navigate} mobileOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} cloud={cloud} onOpenAuth={openAuth} onSignOut={handleSignOut} isVip={isVip} effectiveTheme={effectiveTheme} onOpenVip={() => setVipModalOpen(true)} />}
-        <div className={`relative z-10 min-h-screen ${lightHome ? 'lg:pl-[236px]' : 'lg:pl-[238px]'}`}>
-          {lightHome
-            ? <LightDashboardHeader onThemeChange={changeTheme} onSearch={() => setSearchOpen(true)} onMenu={() => setSidebarOpen(true)} hidden={headerHidden} />
+        <div className={`relative z-10 min-h-screen ${lightShell ? 'lg:pl-[236px]' : 'lg:pl-[238px]'}`}>
+          {lightShell
+            ? <LightDashboardHeader onThemeChange={changeTheme} onSearch={() => setSearchOpen(true)} onMenu={() => setSidebarOpen(true)} hidden={headerHidden} progress={lightHome ? null : progress} signedIn={cloud.authenticated} onOpenAuth={lightHome ? null : openAuth} onNavigate={navigate} />
             : <Header progress={progress} effectiveTheme={effectiveTheme} onThemeChange={changeTheme} onSearch={() => setSearchOpen(true)} onNavigate={navigate} onMenu={() => setSidebarOpen(true)} onShortcuts={() => setShortcutsOpen(true)} hidden={headerHidden} focused={false} isVip={isVip} onOpenVip={() => setVipModalOpen(true)} cloud={cloud} onOpenAuth={openAuth} onSignOut={handleSignOut} />}
           <div className={lightHome ? 'mx-auto max-w-[1536px]' : 'mx-auto max-w-[1280px] xl:grid xl:min-h-[calc(100vh-4rem)] xl:grid-cols-[minmax(0,1fr)_316px] xl:gap-7 xl:px-8'}>
             <div className="min-w-0">

@@ -13,7 +13,7 @@ export function LightDashboardIcon({ name }) {
   return <img src={`${artDir}/${name}.svg`} alt="" width={size} height={size} className="shrink-0" />;
 }
 
-export function LightDashboardHeader({ onMenu, onSearch, onThemeChange, hidden }) {
+export function LightDashboardHeader({ onMenu, onSearch, onThemeChange, hidden, progress = null, signedIn = false, onOpenAuth = null, onNavigate = null }) {
   return (
     <header className={`dudu-light-header app-header transition-transform duration-200 ${hidden ? '-translate-y-full' : ''}`}>
       <div className="dudu-light-header-inner">
@@ -25,10 +25,27 @@ export function LightDashboardHeader({ onMenu, onSearch, onThemeChange, hidden }
           <span className="flex-1 truncate text-left">Tìm kiếm nhanh</span>
           <kbd className="hidden shrink-0 font-sans text-xs font-semibold sm:inline">Ctrl K</kbd>
         </button>
-        <button type="button" onClick={() => onThemeChange('dark')} className="dudu-light-theme ml-auto" aria-label="Chuyển sang giao diện Tối">
-          <LightDashboardIcon name="sun" />
-          <span className="hidden sm:inline">Giao diện sáng</span>
-        </button>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {progress && onNavigate && (
+            <>
+              <button type="button" onClick={() => onNavigate('dashboard')} className="dudu-light-theme hidden sm:inline-flex" aria-label={`Chuỗi ${Number(progress.streak) || 0} ngày`} title="Chuỗi ngày học">
+                <LightDashboardIcon name="flame" />
+                <span className="tabular-nums">{Number(progress.streak) || 0}</span>
+              </button>
+              <button type="button" onClick={() => onNavigate('dashboard')} className="dudu-light-theme hidden md:inline-flex" aria-label={`${Number(progress.xp) || 0} điểm XP`} title="Điểm XP">
+                <Icon.Zap className="h-4 w-4 text-warning" />
+                <span className="tabular-nums">{Number(progress.xp) || 0} XP</span>
+              </button>
+            </>
+          )}
+          <button type="button" onClick={() => onThemeChange('dark')} className="dudu-light-theme" aria-label="Chuyển sang giao diện Tối">
+            <LightDashboardIcon name="sun" />
+            <span className="hidden sm:inline">Giao diện sáng</span>
+          </button>
+          {!signedIn && onOpenAuth && (
+            <button type="button" onClick={() => onOpenAuth('login')} className="btn-primary dudu-light-header-login">Đăng nhập</button>
+          )}
+        </div>
       </div>
     </header>
   );
@@ -112,14 +129,16 @@ const signedNav = [...NAV_ITEMS, ...EXTRA_NAV.filter(({ id }) => PRIMARY_PRACTIC
 const moreNav = EXTRA_NAV.filter(({ id }) => !PRIMARY_PRACTICE.includes(id));
 const guestNav = [...NAV_ITEMS, ...EXTRA_NAV.filter(({ id }) => ['community', 'tutor'].includes(id))];
 
-export function LightDashboardSidebar({ mobileOpen, onClose, onNavigate, user, isVip, onOpenVip, onSignOut, onOpenAuth }) {
+export function LightDashboardSidebar({ mobileOpen, onClose, onNavigate, user, isVip, onOpenVip, onSignOut, onOpenAuth, screen = 'home' }) {
   const signedIn = Boolean(user);
   const nav = signedIn ? signedNav : guestNav;
-  const [moreOpen, setMoreOpen] = useState(false);
+  const activeInMore = moreNav.some(({ id }) => id === screen);
+  const [moreOpen, setMoreOpen] = useState(activeInMore);
+  useEffect(() => { if (activeInMore) setMoreOpen(true); }, [activeInMore]);
   const go = (id) => { onNavigate(id); onClose(); };
   const renderItem = ({ id, label }) => (
-    <button key={id} type="button" onClick={() => go(id)} aria-current={id === 'home' ? 'page' : undefined}>
-      <LightDashboardIcon name={id === 'home' ? 'nav-dot-active' : 'nav-dot'} />
+    <button key={id} type="button" onClick={() => go(id)} aria-current={id === screen ? 'page' : undefined}>
+      <LightDashboardIcon name={id === screen ? 'nav-dot-active' : 'nav-dot'} />
       {label}
     </button>
   );
@@ -127,7 +146,7 @@ export function LightDashboardSidebar({ mobileOpen, onClose, onNavigate, user, i
   return (
     <>
       {mobileOpen && <button type="button" className="fixed inset-0 z-40 bg-black/45 lg:hidden" onClick={onClose} aria-label="Đóng menu" />}
-      <aside className={`dudu-light-sidebar ${mobileOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'} lg:visible lg:translate-x-0`} aria-label="Menu chính">
+      <aside className={`dudu-light-sidebar ${signedIn && isVip ? 'dudu-light-vip' : ''} ${mobileOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'} lg:visible lg:translate-x-0`} aria-label="Menu chính">
         <div className="flex items-center">
           <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 pl-1.5 text-left" onClick={() => onNavigate('home')} aria-label="Về trang chủ">
             <img src={`${artDir}/logo.png`} alt="" width="44" height="44" className="shrink-0 rounded-full" />
