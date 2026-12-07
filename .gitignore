@@ -20,6 +20,10 @@ data/*.sqlite-wal
 data/*.sqlite-shm
 data/.dudu-secret
 
+# SQLite backups created by `npm run db:backup` (contain user data)
+backups/
+dudu-*.sqlite
+
 # Python and tooling caches
 __pycache__/
 *.py[cod]
