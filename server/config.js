@@ -46,6 +46,18 @@ function resolveSecret(envValue, secretFilePath) {
   }
 }
 
+/**
+ * Đọc số dương từ biến môi trường.
+ * Giá trị không phải số hữu hạn (gõ sai, `NaN`, `Infinity`) sẽ rơi về mặc định
+ * thay vì lọt vào phép tính — tránh trường hợp giới hạn dung lượng bị vô hiệu hoá.
+ */
+function readPositiveNumber(raw, fallback, { min = 0, max = Number.MAX_SAFE_INTEGER } = {}) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
 export function createConfig(overrides = {}) {
   loadDotEnv();
   const env = { ...process.env, ...overrides };
@@ -55,11 +67,23 @@ export function createConfig(overrides = {}) {
     : path.join(ROOT_DIR, 'data', 'dudu.sqlite');
 
   const secretBaseDir = dbPath === ':memory:' ? path.join(ROOT_DIR, 'data') : path.dirname(dbPath);
+  const secretFilePath = path.join(secretBaseDir, '.dudu-secret');
   const encryptionSecret = env.ENCRYPTION_KEY || env.SESSION_SECRET || (
     dbPath === ':memory:'
       ? randomBytes(32).toString('hex')
-      : resolveSecret('', path.join(secretBaseDir, '.dudu-secret'))
+      : resolveSecret('', secretFilePath)
   );
+  // Nguồn thực tế của khoá mã hoá — dùng cho cảnh báo vận hành lúc khởi động.
+  const encryptionSecretSource = env.ENCRYPTION_KEY
+    ? 'env:ENCRYPTION_KEY'
+    : env.SESSION_SECRET
+      ? 'env:SESSION_SECRET'
+      : dbPath === ':memory:'
+        ? 'ephemeral'
+        : `file:${secretFilePath}`;
+
+  const sessionTtlDays = Math.round(readPositiveNumber(env.SESSION_TTL_DAYS, 30, { min: 1, max: 3650 }));
+  const sessionIdleDays = Math.round(readPositiveNumber(env.SESSION_IDLE_DAYS, sessionTtlDays, { min: 1, max: 3650 }));
 
   return {
     rootDir: ROOT_DIR,
@@ -70,16 +94,22 @@ export function createConfig(overrides = {}) {
     dbPath,
     distDir: path.resolve(ROOT_DIR, env.DIST_DIR || 'dist'),
     sessionCookieName: env.SESSION_COOKIE_NAME || 'dudu_session',
-    sessionTtlDays: Math.max(1, Number(env.SESSION_TTL_DAYS || 30)),
+    sessionTtlDays,
+    sessionIdleDays,
     encryptionSecret,
+    encryptionSecretSource,
     geminiApiKey: (env.GEMINI_API_KEY || '').trim() || null,
     corsOrigin: (env.CORS_ORIGIN || '').trim() || null,
     trustProxy: env.TRUST_PROXY === 'true',
     cookieSecure: env.COOKIE_SECURE === 'true' || (nodeEnv === 'production' && env.COOKIE_SECURE !== 'false'),
     rateLimitDisabled: env.DUDU_DISABLE_RATE_LIMIT === 'true',
     quietLogs: env.DUDU_QUIET_LOGS === 'true' || dbPath === ':memory:',
-    maxCoursesPerUser: Math.max(5, Number(env.MAX_COURSES_PER_USER || 50)),
-    serverAiDailyRequests: Math.max(1, Number(env.SERVER_AI_DAILY_LIMIT || 30)),
-    serverAiDailyChars: Math.max(1000, Number(env.SERVER_AI_DAILY_CHARS || 120_000)),
+    maxCoursesPerUser: Math.max(5, Math.round(readPositiveNumber(env.MAX_COURSES_PER_USER, 50, { min: 5, max: 500 }))),
+    // Mặc định giữ nguyên hành vi cũ (20/25 MB) để không làm hỏng dữ liệu đã đồng bộ;
+    // hạ xuống bằng MAX_COURSE_MB / MAX_DOCUMENT_MB nếu muốn siết chặt hơn.
+    maxCourseBytes: Math.round(readPositiveNumber(env.MAX_COURSE_MB, 20, { min: 0.25, max: 64 }) * 1024 * 1024),
+    maxDocumentBytes: Math.round(readPositiveNumber(env.MAX_DOCUMENT_MB, 25, { min: 1, max: 128 }) * 1024 * 1024),
+    serverAiDailyRequests: Math.floor(readPositiveNumber(env.SERVER_AI_DAILY_LIMIT, 30, { min: 1 })),
+    serverAiDailyChars: Math.floor(readPositiveNumber(env.SERVER_AI_DAILY_CHARS, 120_000, { min: 1000 })),
   };
 }

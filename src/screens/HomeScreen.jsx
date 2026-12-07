@@ -43,15 +43,15 @@ export default function HomeScreen({
   const dailyGoal = Math.max(1, Number(progress.dailyGoal) || 20);
   const todayCount = Number(progress.todayCount) || 0;
   const remainingToday = Math.max(0, dailyGoal - todayCount);
+  const progressSubtitle = todayCount === 0
+    ? 'Bắt đầu một bài ngắn hôm nay — chỉ 5 phút cũng đủ giữ chuỗi học.'
+    : remainingToday === 0
+      ? 'Bạn đã chạm mục tiêu hôm nay. Nghỉ một chút hoặc thử thách thêm nhé!'
+      : `Bạn đã hoàn thành ${todayCount} câu hôm nay — thêm ${remainingToday} câu nữa là chạm mục tiêu.`;
   const heroSubtitle = isVip
-    ? isVipLight
-      ? 'Giao diện Bạch Ngọc Hoàng Kim sáng rực rỡ — đang bật 2× XP VIP & Gia sư Trúc AI Pro không giới hạn.'
-      : 'Đang bật tăng tốc 2× XP VIP & Gia sư Trúc AI Pro không giới hạn — học nhanh gấp 3 lần.'
-    : todayCount === 0
-      ? 'Bắt đầu một bài ngắn hôm nay — chỉ 5 phút cũng đủ giữ chuỗi học.'
-      : remainingToday === 0
-        ? 'Bạn đã chạm mục tiêu hôm nay. Nghỉ một chút hoặc thử thách thêm nhé!'
-        : `Bạn đã hoàn thành ${todayCount} câu hôm nay — thêm ${remainingToday} câu nữa là chạm mục tiêu.`;
+    ? `${isVipLight ? 'Giao diện Bạch Ngọc Hoàng Kim' : 'Giao diện Ngọc Lục Bảo'} · ${progressSubtitle}`
+    : progressSubtitle;
+  const pronunciationBest = Math.round(Number(progress.advancedStats?.pronunciationBest) || 0);
   const currentThumb = getLessonThumbnail({
     id: currentBai,
     title_zh: currentGlossary?.metadata?.title_zh,
@@ -76,8 +76,8 @@ export default function HomeScreen({
     {
       id: 'quiz',
       iconId: 'quiz',
-      title: isVip ? 'Quiz 2× XP' : 'Ngữ pháp',
-      caption: isVip ? 'Combo Boost Bật' : `${totalGrammar} điểm`,
+      title: isVip ? 'Quiz & Ngữ pháp' : 'Ngữ pháp',
+      caption: `${totalGrammar} điểm`,
       cardTone: isVipDark
         ? 'border-[#B88B36]/45 bg-[#242117] hover:border-[#F2C55C]/75 hover:bg-[#2C281B]'
         : isVipLight
@@ -179,7 +179,7 @@ export default function HomeScreen({
                       : 'border-[#BFE2CA] bg-[#E8F5EC] text-[#1F6A40]'
                   }`}
                 >
-                  Hạng #1 tuần này
+                  Chuỗi {Number(progress.streak) || 0} ngày
                 </span>
               </>
             ) : (
@@ -211,7 +211,7 @@ export default function HomeScreen({
               onClick={() => onOpenLesson(currentBai)}
               className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-2.5 active:scale-[0.98] focus-visible:ring-2 sm:w-auto"
             >
-              <span>{isVip ? 'Tiếp tục học · 2× XP' : `Tiếp tục học Bài ${currentBai}`}</span>
+              <span>{`Tiếp tục học Bài ${currentBai}`}</span>
               <Icon.ChevronRight className="h-4 w-4" />
             </button>
             {isVip && (
@@ -314,7 +314,7 @@ export default function HomeScreen({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-bold text-text-primary">Phân tích 4 Thanh điệu AI</span>
-                <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${isVipDark ? 'bg-[#1C3828] text-[#7CE49F]' : 'bg-[#E7F6EC] text-[#1E7044]'}`}>96% Chuẩn</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${isVipDark ? 'bg-[#1C3828] text-[#7CE49F]' : 'bg-[#E7F6EC] text-[#1E7044]'}`}>{pronunciationBest > 0 ? `Tốt nhất ${pronunciationBest}%` : 'Chưa luyện'}</span>
               </div>
               <div className="mt-3 grid grid-cols-4 items-end gap-2">
                 {toneBars.map((bar) => (

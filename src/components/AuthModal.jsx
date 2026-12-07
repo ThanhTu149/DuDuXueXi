@@ -270,11 +270,11 @@ export default function AuthModal({ isOpen, initialMode = 'login', onClose, onAu
                 name="password"
                 type="password"
                 required
-                minLength={6}
+                minLength={mode === 'login' ? undefined : 8}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder="Ít nhất 6 ký tự"
+                placeholder={mode === 'login' ? 'Mật khẩu' : 'Ít nhất 8 ký tự'}
                 className="input mt-1.5 w-full rounded-xl"
               />
             </label>
@@ -286,7 +286,7 @@ export default function AuthModal({ isOpen, initialMode = 'login', onClose, onAu
                   name="confirmPassword"
                   type="password"
                   required
-                  minLength={6}
+                  minLength={8}
                   autoComplete="new-password"
                   value={confirmPassword}
                   onChange={(event) => setConfirmPassword(event.target.value)}

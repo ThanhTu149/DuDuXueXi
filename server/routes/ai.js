@@ -145,7 +145,30 @@ export function consumeServerAiQuota(db, config, userId, chars = 0) {
       char_count = ai_daily_usage.char_count + excluded.char_count,
       updated_at = excluded.updated_at
   `).run(userId, quota.usageDate, safeChars, now);
-  return getServerAiUsage(db, config, userId);
+  return { ...getServerAiUsage(db, config, userId), chargedChars: safeChars };
+}
+
+/** Hoàn lại 1 lượt đã trừ khi Gemini lỗi (429/5xx/timeout/JSON hỏng) — không để lỗi upstream ăn mất hạn mức. */
+export function refundServerAiQuota(db, userId, charge) {
+  if (!userId || !charge?.usageDate) return;
+  db.prepare(`
+    UPDATE ai_daily_usage
+    SET request_count = MAX(0, request_count - 1),
+        char_count = MAX(0, char_count - ?),
+        updated_at = ?
+    WHERE user_id = ? AND usage_date = ?
+  `).run(Math.max(0, Number(charge.chargedChars) || 0), new Date().toISOString(), userId, charge.usageDate);
+}
+
+/** Chạy tác vụ Gemini có trừ quota dùng chung; tự hoàn quota nếu tác vụ thất bại. */
+async function withServerQuota(db, config, userId, resolved, chars, task) {
+  const charge = resolved.source === 'server' ? consumeServerAiQuota(db, config, userId, chars) : null;
+  try {
+    return await task();
+  } catch (error) {
+    if (charge) refundServerAiQuota(db, userId, charge);
+    throw error;
+  }
 }
 
 export function registerAiRoutes(router, { db, config, aiLimiter }) {
@@ -257,9 +280,6 @@ export function registerAiRoutes(router, { db, config, aiLimiter }) {
     if (!resolved.key) {
       throw new ApiError(400, 'gemini_key_missing', 'Chưa có Gemini API key. Hãy cấu hình trong Hồ sơ > Cài đặt.');
     }
-    if (resolved.source === 'server') {
-      consumeServerAiQuota(db, config, user.id, prompt.length);
-    }
 
     const generationConfig = {
       responseMimeType: 'application/json',
@@ -270,25 +290,26 @@ export function registerAiRoutes(router, { db, config, aiLimiter }) {
       generationConfig.responseSchema = normalizeSchema(body.schema);
     }
 
-    const response = await fetchGeminiWithTimeout(`${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': resolved.key },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig,
-      }),
-    }, 60_000);
-    const data = await readUpstreamJson(response);
-    if (!response.ok) throw mapGeminiUpstreamError(response, data);
+    const parsed = await withServerQuota(db, config, user.id, resolved, prompt.length, async () => {
+      const response = await fetchGeminiWithTimeout(`${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': resolved.key },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig,
+        }),
+      }, 60_000);
+      const data = await readUpstreamJson(response);
+      if (!response.ok) throw mapGeminiUpstreamError(response, data);
 
-    const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('') || '';
-    const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-    let parsed;
-    try {
-      parsed = JSON.parse(cleaned);
-    } catch {
-      throw new ApiError(502, 'gemini_invalid_json', 'Gemini trả về dữ liệu không phải JSON hợp lệ.');
-    }
+      const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('') || '';
+      const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+      try {
+        return JSON.parse(cleaned);
+      } catch {
+        throw new ApiError(502, 'gemini_invalid_json', 'Gemini trả về dữ liệu không phải JSON hợp lệ.');
+      }
+    });
     sendJson(res, 200, { ok: true, output: parsed, keySource: resolved.source, model });
   });
 
@@ -342,9 +363,6 @@ export function registerAiRoutes(router, { db, config, aiLimiter }) {
     if (!resolved.key) {
       throw new ApiError(400, 'gemini_key_missing', 'Chưa có Gemini API key. Hãy vào Hồ sơ > Cài đặt để thêm API key cho Gia sư AI.');
     }
-    if (resolved.source === 'server') {
-      consumeServerAiQuota(db, config, user.id, message.length);
-    }
 
     const recent = db.prepare(`
       SELECT role, content FROM tutor_messages
@@ -361,28 +379,31 @@ export function registerAiRoutes(router, { db, config, aiLimiter }) {
       { role: 'user', parts: [{ text: message }] },
     ];
 
-    const response = await fetchGeminiWithTimeout(`${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': resolved.key },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: buildTutorSystemPrompt(body.lessonContext) }] },
-        contents,
-        generationConfig: {
-          temperature: 0.45,
-          maxOutputTokens: 1600,
-        },
-      }),
-    }, 45_000);
-    const data = await readUpstreamJson(response);
-    if (!response.ok) throw mapGeminiUpstreamError(response, data);
+    const replyText = await withServerQuota(db, config, user.id, resolved, message.length, async () => {
+      const response = await fetchGeminiWithTimeout(`${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': resolved.key },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: buildTutorSystemPrompt(body.lessonContext) }] },
+          contents,
+          generationConfig: {
+            temperature: 0.45,
+            maxOutputTokens: 1600,
+          },
+        }),
+      }, 45_000);
+      const data = await readUpstreamJson(response);
+      if (!response.ok) throw mapGeminiUpstreamError(response, data);
 
-    const replyText = (data.candidates?.[0]?.content?.parts || [])
-      .map((part) => part.text || '')
-      .join('')
-      .trim();
-    if (!replyText) {
-      throw new ApiError(502, 'gemini_empty_reply', 'Gia sư AI chưa trả về câu trả lời. Hãy thử hỏi lại nhé.');
-    }
+      const text = (data.candidates?.[0]?.content?.parts || [])
+        .map((part) => part.text || '')
+        .join('')
+        .trim();
+      if (!text) {
+        throw new ApiError(502, 'gemini_empty_reply', 'Gia sư AI chưa trả về câu trả lời. Hãy thử hỏi lại nhé.');
+      }
+      return text;
+    });
 
     const userMsgTime = new Date().toISOString();
     const replyTime = new Date(Date.now() + 1).toISOString();

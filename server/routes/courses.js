@@ -121,7 +121,7 @@ export function registerCourseRoutes(router, { db, config, cloneLimiter }) {
   router.put('/api/courses/:id', async (req, res, ctx) => {
     const user = requireAuth(ctx);
     const courseId = String(ctx.params.id || '').trim();
-    const body = await readJsonBody(req, { maxBytes: 20 * 1024 * 1024 });
+    const body = await readJsonBody(req, { maxBytes: config.maxCourseBytes });
     const data = validateCoursePayload(body, courseId);
 
     const existing = db.prepare('SELECT id, owner_id, tags_json FROM courses WHERE id = ?').get(courseId);
@@ -233,35 +233,47 @@ export function registerCourseRoutes(router, { db, config, cloneLimiter }) {
     if (!course) throw new ApiError(404, 'not_found', 'Không tìm thấy khóa học để gắn tài liệu.');
     if (course.owner_id !== user.id) throw new ApiError(403, 'forbidden', 'Không có quyền cập nhật tài liệu khóa học này.');
 
-    const body = await readJsonBody(req, { maxBytes: 25 * 1024 * 1024 });
+    // Tài liệu thô (text trích từ PDF/DOCX) lớn hơn khóa học thường nên có hạn mức riêng.
+    const body = await readJsonBody(req, { maxBytes: config.maxDocumentBytes });
     const doc = sanitizeDeep(body.document && typeof body.document === 'object' ? body.document : body);
     const docId = String(doc.id || `doc-${randomUUID()}`).slice(0, 120);
     const now = new Date().toISOString();
 
-    db.prepare('DELETE FROM raw_documents WHERE course_id = ? AND owner_id = ? AND id != ?').run(courseId, user.id, docId);
-    db.prepare(`
-      INSERT INTO raw_documents (id, owner_id, course_id, file_name, file_size, file_type, status, doc_json, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET
-        file_name = excluded.file_name,
-        file_size = excluded.file_size,
-        file_type = excluded.file_type,
-        status = excluded.status,
-        doc_json = excluded.doc_json,
-        updated_at = excluded.updated_at
-    `).run(
-      docId,
-      user.id,
-      courseId,
-      String(doc.fileName || '').slice(0, 200),
-      Math.max(0, Number(doc.fileSize) || 0),
-      String(doc.fileType || 'txt').slice(0, 16),
-      String(doc.status || 'chunked').slice(0, 32),
-      JSON.stringify({ ...doc, id: docId, courseId }),
-      now,
-      now,
-    );
-    db.prepare('UPDATE courses SET raw_document_id = ?, updated_at = ? WHERE id = ? AND owner_id = ?').run(docId, now, courseId, user.id);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const target = db.prepare('SELECT id FROM courses WHERE id = ? AND owner_id = ?').get(courseId, user.id);
+      if (!target) throw new ApiError(404, 'not_found', 'Không tìm thấy khóa học để gắn tài liệu.');
+      const result = db.prepare(`
+        INSERT INTO raw_documents (id, owner_id, course_id, file_name, file_size, file_type, status, doc_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          file_name = excluded.file_name,
+          file_size = excluded.file_size,
+          file_type = excluded.file_type,
+          status = excluded.status,
+          doc_json = excluded.doc_json,
+          updated_at = excluded.updated_at
+        WHERE raw_documents.owner_id = excluded.owner_id AND raw_documents.course_id = excluded.course_id
+      `).run(
+        docId,
+        user.id,
+        courseId,
+        String(doc.fileName || '').slice(0, 200),
+        Math.max(0, Number(doc.fileSize) || 0),
+        String(doc.fileType || 'txt').slice(0, 16),
+        String(doc.status || 'chunked').slice(0, 32),
+        JSON.stringify({ ...doc, id: docId, courseId }),
+        now,
+        now,
+      );
+      if (!result.changes) throw new ApiError(409, 'document_id_conflict', 'Mã tài liệu đang được sử dụng. Hãy chọn lại tài liệu.');
+      db.prepare('DELETE FROM raw_documents WHERE course_id = ? AND owner_id = ? AND id != ?').run(courseId, user.id, docId);
+      db.prepare('UPDATE courses SET raw_document_id = ?, updated_at = ? WHERE id = ? AND owner_id = ?').run(docId, now, courseId, user.id);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
 
     sendJson(res, 200, { ok: true, id: docId, updatedAt: now });
   });

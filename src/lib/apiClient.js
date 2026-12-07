@@ -23,7 +23,7 @@ function isJsonResponse(response) {
   return contentType.toLowerCase().includes('application/json');
 }
 
-export async function apiRequest(path, { method = 'GET', body = undefined, signal = undefined, timeoutMs = 25_000 } = {}) {
+export async function apiRequest(path, { method = 'GET', body = undefined, signal = undefined, timeoutMs = 25_000, expectedUserId } = {}) {
   const controller = new AbortController();
   const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
   const onAbort = () => controller.abort();
@@ -34,6 +34,7 @@ export async function apiRequest(path, { method = 'GET', body = undefined, signa
 
   try {
     const headers = { Accept: 'application/json', 'X-DuDu-Client': 'web' };
+    if (expectedUserId) headers['X-DuDu-Account'] = expectedUserId;
     const init = {
       method,
       credentials: 'include',
@@ -90,15 +91,7 @@ export async function probeSession() {
     return { serverAvailable: false, authenticated: false, user: null, server: null };
   }
   try {
-    const response = await fetch('/api/auth/me', {
-      method: 'GET',
-      credentials: 'include',
-      headers: { Accept: 'application/json' },
-    });
-    if (!response.ok || !isJsonResponse(response)) {
-      return { serverAvailable: false, authenticated: false, user: null, server: null };
-    }
-    const data = await response.json();
+    const data = await apiRequest('/api/auth/me', { timeoutMs: 5_000 });
     if (!data || data.ok !== true) {
       return { serverAvailable: false, authenticated: false, user: null, server: null };
     }
@@ -119,13 +112,13 @@ export async function probeSession() {
 
 export const registerAccount = (payload) => apiRequest('/api/auth/register', { method: 'POST', body: payload });
 export const loginAccount = (payload) => apiRequest('/api/auth/login', { method: 'POST', body: payload });
-export const logoutAccount = () => apiRequest('/api/auth/logout', { method: 'POST' });
-export const updateAccountProfile = (payload) => apiRequest('/api/auth/profile', { method: 'PATCH', body: payload });
+export const logoutAccount = (expectedUserId) => apiRequest('/api/auth/logout', { method: 'POST', expectedUserId });
+export const updateAccountProfile = (payload, expectedUserId) => apiRequest('/api/auth/profile', { method: 'PATCH', body: payload, expectedUserId });
 export const changeAccountPassword = (payload) => apiRequest('/api/auth/password', { method: 'POST', body: payload });
 export const fetchAccountSessions = () => apiRequest('/api/auth/sessions');
 export const revokeAccountSession = (id) => apiRequest(`/api/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
 export const exportAccountDataApi = () => apiRequest('/api/auth/export', { timeoutMs: 45_000 });
-export const deleteAccountApi = (password) => apiRequest('/api/auth/account', { method: 'DELETE', body: { password } });
+export const deleteAccountApi = (password, expectedUserId) => apiRequest('/api/auth/account', { method: 'DELETE', body: { password }, expectedUserId });
 export const fetchRecoveryCodeStatus = () => apiRequest('/api/auth/recovery-codes');
 export const regenerateRecoveryCodes = () => apiRequest('/api/auth/recovery-codes/regenerate', { method: 'POST' });
 export const recoverAccountPassword = (payload) => apiRequest('/api/auth/recover', { method: 'POST', body: payload });
@@ -136,10 +129,10 @@ export const recoverAccountPassword = (payload) => apiRequest('/api/auth/recover
 
 export const fetchSyncBootstrap = () => apiRequest('/api/sync/bootstrap');
 export const fetchCloudProgress = (courseId) => apiRequest(`/api/progress/${encodeURIComponent(courseId)}`);
-export const pushCloudProgress = (courseId, progress, { mode = 'merge' } = {}) => (
-  apiRequest(`/api/progress/${encodeURIComponent(courseId)}`, { method: 'PUT', body: { progress, mode } })
+export const pushCloudProgress = (courseId, progress, { mode = 'merge', expectedUserId } = {}) => (
+  apiRequest(`/api/progress/${encodeURIComponent(courseId)}`, { method: 'PUT', body: { progress, mode }, expectedUserId })
 );
-export const pushStudyEvent = (payload) => apiRequest('/api/events', { method: 'POST', body: payload });
+export const pushStudyEvent = (payload, expectedUserId) => apiRequest('/api/events', { method: 'POST', body: payload, expectedUserId });
 export const fetchStudyAnalytics = () => apiRequest('/api/analytics');
 
 /* ------------------------------------------------------------------ */
@@ -147,7 +140,7 @@ export const fetchStudyAnalytics = () => apiRequest('/api/analytics');
 /* ------------------------------------------------------------------ */
 
 export const fetchCloudSettings = () => apiRequest('/api/settings');
-export const pushCloudSettings = (payload) => apiRequest('/api/settings', { method: 'PUT', body: payload });
+export const pushCloudSettings = (payload, expectedUserId) => apiRequest('/api/settings', { method: 'PUT', body: payload, expectedUserId });
 export const saveCloudGeminiKey = (apiKey, geminiModel) => apiRequest('/api/settings/gemini-key', { method: 'PUT', body: { apiKey, geminiModel } });
 export const deleteCloudGeminiKey = () => apiRequest('/api/settings/gemini-key', { method: 'DELETE' });
 
@@ -157,11 +150,11 @@ export const deleteCloudGeminiKey = () => apiRequest('/api/settings/gemini-key',
 
 export const fetchCloudCourses = () => apiRequest('/api/courses');
 export const fetchCloudCourse = (id) => apiRequest(`/api/courses/${encodeURIComponent(id)}`);
-export const pushCloudCourse = (course) => apiRequest(`/api/courses/${encodeURIComponent(course.id)}`, { method: 'PUT', body: course, timeoutMs: 45_000 });
-export const deleteCloudCourse = (id) => apiRequest(`/api/courses/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export const pushCloudCourse = (course, expectedUserId) => apiRequest(`/api/courses/${encodeURIComponent(course.id)}`, { method: 'PUT', body: course, timeoutMs: 45_000, expectedUserId });
+export const deleteCloudCourse = (id, expectedUserId) => apiRequest(`/api/courses/${encodeURIComponent(id)}`, { method: 'DELETE', expectedUserId });
 export const fetchCloudRawDocument = (courseId) => apiRequest(`/api/courses/${encodeURIComponent(courseId)}/raw-document`);
-export const pushCloudRawDocument = (courseId, document) => (
-  apiRequest(`/api/courses/${encodeURIComponent(courseId)}/raw-document`, { method: 'PUT', body: { document }, timeoutMs: 45_000 })
+export const pushCloudRawDocument = (courseId, document, expectedUserId) => (
+  apiRequest(`/api/courses/${encodeURIComponent(courseId)}/raw-document`, { method: 'PUT', body: { document }, timeoutMs: 45_000, expectedUserId })
 );
 export const publishCourseToCommunity = (courseId, payload) => (
   apiRequest(`/api/courses/${encodeURIComponent(courseId)}/publish`, { method: 'POST', body: payload })

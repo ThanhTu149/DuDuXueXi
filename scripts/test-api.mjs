@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server/app.js';
 import { createConfig } from '../server/config.js';
 import { getIsoWeekKey } from '../server/db/database.js';
+import { DAILY_EVENT_XP_CAP, EVENT_XP_CAPS, mergeServerProgress } from '../server/routes/sync.js';
 import { isPristineProgress, mergeLocalAndCloudProgress } from '../src/lib/cloudSync.js';
 import { backupSqliteDatabase } from './backup-db.mjs';
 
@@ -74,10 +75,11 @@ try {
   const health = await alice.req('/api/health', { headers: { 'X-Request-Id': 'req-trace-12345678' } });
   assert.equal(health.status, 200);
   assert.equal(health.data.ok, true);
-  assert.equal(health.data.schemaVersion, 4);
+  assert.equal(health.data.schemaVersion, 5);
   assert.equal(health.headers.get('x-request-id'), 'req-trace-12345678');
   assert.ok(health.data.stats.communityCourses >= 2);
   assert.match(health.headers.get('content-security-policy') || '', /default-src 'self'/);
+  assert.match(health.headers.get('content-security-policy') || '', /connect-src[^;]*https:\/\/api\.open-meteo\.com/);
   assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
   assert.ok(health.headers.get('permissions-policy'));
 
@@ -147,6 +149,14 @@ try {
     body: { username: 'bob_han', displayName: 'Bob Trần', password: 'password123' },
   });
   assert.equal(regBob.status, 201);
+  const wrongAccount = await bob.req('/api/settings', {
+    method: 'PUT',
+    headers: { 'X-DuDu-Account': regAlice.data.user.id },
+    body: { themeMode: 'dark' },
+  });
+  assert.equal(wrongAccount.status, 409);
+  assert.equal(wrongAccount.data.error.code, 'account_changed');
+  assert.equal((await bob.req('/api/settings')).data.settings.themeMode, 'auto');
 
   // 3. Encrypted Gemini API key storage (AES-256-GCM)
   const rawSecret = 'AIzaSyFakeSecretKey1234567890ABCD';
@@ -239,6 +249,22 @@ try {
   assert.equal(analytics.status, 200);
   assert.equal(analytics.data.analytics.totalXp, 180);
   assert.equal(analytics.data.analytics.eventsByType.quiz_answer.count, 1);
+
+  // 4b. Server tự quyết XP sự kiện: trần theo loại, bỏ XP khi gửi trùng, không tin xpEarned client
+  const dupEvt = await alice.req('/api/events', {
+    method: 'POST',
+    body: { eventType: 'quiz_answer', courseId: 'hanngu-tap2', bai: 1, questionId: 'quiz_bai01_001', isCorrect: true, xpEarned: 10 },
+  });
+  assert.equal(dupEvt.status, 201);
+  assert.equal(dupEvt.data.xpEarned, 0, 'Trả lời trùng cùng câu trong 3 giây không được cộng XP');
+  const spamEvt = await alice.req('/api/events', {
+    method: 'POST',
+    body: { eventType: 'quiz_answer', courseId: 'hanngu-tap2', bai: 1, questionId: 'quiz_bai01_002', isCorrect: true, xpEarned: 1000 },
+  });
+  assert.equal(spamEvt.data.xpEarned, EVENT_XP_CAPS.quiz_answer);
+  const cloneEvt = await alice.req('/api/events', { method: 'POST', body: { eventType: 'course_clone', xpEarned: 500 } });
+  assert.equal(cloneEvt.data.xpEarned, 0);
+  assert.ok(DAILY_EVENT_XP_CAP >= 1000 && DAILY_EVENT_XP_CAP <= 10_000);
 
   // 5. Leaderboard + privacy opt-out
   const lbWeek = await alice.req('/api/leaderboard?period=week');
@@ -486,6 +512,25 @@ try {
   assert.deepEqual(mergedBoth.bookmarks.sort(), ['bai01_w001', 'bai01_w002']);
   assert.deepEqual(mergedBoth.achievements.sort(), ['first_lesson', 'streak_3']);
 
+  // 10b. Chuỗi ngày theo ngày học gần nhất (không max mù quáng, không để máy cũ xoá chuỗi)
+  const staleHighStreak = { xp: 300, streak: 9, lastStudyDate: '2026-11-20', todayDate: '2026-11-20', todayCount: 30, _savedAt: '2026-11-20T10:00:00.000Z' };
+  const resetAfterGap = { xp: 320, streak: 1, lastStudyDate: '2026-11-25', todayDate: '2026-11-25', todayCount: 3, _savedAt: '2026-11-25T10:00:00.000Z' };
+  const clientReset = mergeLocalAndCloudProgress(resetAfterGap, staleHighStreak);
+  assert.equal(clientReset.streak, 1, 'Chuỗi đã reset do bỏ lỡ ngày không được hồi sinh khi gộp');
+  assert.equal(clientReset.todayCount, 3);
+  const serverReset = mergeServerProgress(staleHighStreak, resetAfterGap);
+  assert.equal(serverReset.streak, 1);
+  assert.equal(serverReset.lastStudyDate, '2026-11-25');
+  // Máy "cũ" (timestamp cũ hơn) nhưng học muộn hơn thì giữ chuỗi của nó
+  const studiedLater = { xp: 400, streak: 6, lastStudyDate: '2026-11-26', todayDate: '2026-11-26', todayCount: 12, _savedAt: '2026-11-24T08:00:00.000Z' };
+  const newerStamp = { xp: 380, streak: 5, lastStudyDate: '2026-11-25', todayDate: '2026-11-25', todayCount: 20, _savedAt: '2026-11-26T23:00:00.000Z' };
+  const keepLater = mergeServerProgress(studiedLater, newerStamp);
+  assert.equal(keepLater.streak, 6);
+  assert.equal(keepLater.todayDate, '2026-11-26');
+  assert.equal(keepLater.todayCount, 12);
+  const sameDay = mergeServerProgress({ streak: 4, lastStudyDate: '2026-11-26', todayDate: '2026-11-26', todayCount: 8 }, { streak: 4, lastStudyDate: '2026-11-26', todayDate: '2026-11-26', todayCount: 5, _savedAt: '2026-11-27T00:00:00.000Z' });
+  assert.equal(sameDay.todayCount, 8, 'Cùng ngày thì giữ số câu lớn hơn giữa 2 thiết bị');
+
   // 11. Hardening checks: prod cookieSecure, XP cheat clamp, server AI daily quota vs BYOK, SQLite online backup
   const prodCfg = createConfig({ DUDU_DB_PATH: ':memory:', NODE_ENV: 'production', COOKIE_SECURE: '' });
   assert.equal(prodCfg.cookieSecure, true, 'NODE_ENV=production phải tự bật cookieSecure mặc định');
@@ -527,9 +572,14 @@ try {
   });
   const aiAddr = await aiQuotaApp.listen(0, '127.0.0.1');
   const origFetch = globalThis.fetch;
+  let failNextGemini = false;
   try {
     globalThis.fetch = async (url, options) => {
       if (String(url).startsWith('https://generativelanguage.googleapis.com/')) {
+        if (failNextGemini) {
+          failNextGemini = false;
+          return new Response(JSON.stringify({ error: { message: 'overloaded' } }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+        }
         return new Response(
           JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Ni hao! Day la phan hoi gia lap.' }] } }] }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -543,6 +593,14 @@ try {
     const statusBefore = await aiClient.req('/api/ai/status');
     assert.equal(statusBefore.data.source, 'server');
     assert.equal(statusBefore.data.dailyQuota.remainingRequests, 2);
+
+    // Gemini lỗi 5xx: trả 502 và hoàn lại lượt đã trừ
+    failNextGemini = true;
+    const upstreamFail = await aiClient.req('/api/ai/tutor', { method: 'POST', body: { message: 'Gemini dang qua tai' } });
+    assert.equal(upstreamFail.status, 502);
+    const statusAfterFail = await aiClient.req('/api/ai/status');
+    assert.equal(statusAfterFail.data.dailyQuota.remainingRequests, 2, 'Lỗi upstream không được ăn mất quota AI');
+    assert.equal(statusAfterFail.data.dailyQuota.usedChars, 0);
 
     assert.equal((await aiClient.req('/api/ai/tutor', { method: 'POST', body: { message: 'Cau 1' } })).status, 200);
     assert.equal((await aiClient.req('/api/ai/tutor', { method: 'POST', body: { message: 'Cau 2' } })).status, 200);
@@ -625,7 +683,77 @@ try {
   assert.equal((await recResetClient.req('/api/auth/login', { method: 'POST', body: { identifier: 'recover_u', password: 'oldpassword' } })).status, 401);
   assert.equal((await recResetClient.req('/api/auth/login', { method: 'POST', body: { identifier: 'recover_u', password: 'newpassword123' } })).status, 200);
 
-  console.log('Full-Stack API OK: health/req-id, auth/scrypt/sessions/recovery-codes, AES-256-GCM key, progress merge & XP bounds, analytics, leaderboard/privacy, course ownership, community publish/clone, AI proxy/quota/BYOK, rate limit, SQLite online backup.');
+  // 12. Vòng gia cố 2 — CORS wildcard không cấp credentials, CSRF vẫn chặn, idle session, password >= 8, giới hạn body
+  const hardenApp = createApp({
+    configOverrides: {
+      DUDU_DB_PATH: ':memory:',
+      ENCRYPTION_KEY: 'test-encryption-secret-key-at-least-32-chars!!',
+      DUDU_DISABLE_RATE_LIMIT: 'true',
+      CORS_ORIGIN: '*',
+      SESSION_IDLE_DAYS: '7',
+      MAX_COURSE_MB: '1',
+    },
+    serveStatic: false,
+    seed: false,
+  });
+  const hardenAddr = await hardenApp.listen(0, '127.0.0.1');
+  try {
+    const c = new TestClient(`http://127.0.0.1:${hardenAddr.port}`);
+    const reg = await c.req('/api/auth/register', { method: 'POST', body: { username: 'cors_u', password: 'password123' } });
+    assert.equal(reg.status, 201);
+
+    // `*` cho phép đọc công khai nhưng tuyệt đối không kèm Allow-Credentials
+    const wildcardGet = await c.req('/api/health', { headers: { Origin: 'https://app.example' } });
+    assert.equal(wildcardGet.headers.get('access-control-allow-origin'), '*');
+    assert.equal(wildcardGet.headers.get('access-control-allow-credentials'), null);
+
+    // CORS_ORIGIN='*' không được miễn CSRF: mutation từ origin lạ vẫn bị chặn
+    const wildcardCsrf = await c.req('/api/auth/profile', {
+      method: 'PATCH',
+      headers: { Origin: 'https://evil-attacker.example' },
+      body: { displayName: 'Hacked' },
+    });
+    assert.equal(wildcardCsrf.status, 403);
+    assert.equal(wildcardCsrf.data.error.code, 'csrf_blocked');
+
+    // Mật khẩu tối thiểu 8 ký tự
+    const shortPassword = await c.req('/api/auth/register', {
+      method: 'POST',
+      body: { username: 'short_pw_u', password: '1234567' },
+    });
+    assert.equal(shortPassword.status, 400);
+    assert.equal(shortPassword.data.error.code, 'invalid_password');
+
+    // Body khóa học vượt MAX_COURSE_MB bị chặn trước khi ghi DB
+    const hugeBody = JSON.stringify({ name: 'Huge', chapters: [], tags: ['x'.repeat(1_200_000)] });
+    const tooLarge = await c.req('/api/courses/huge-course', { method: 'PUT', body: hugeBody });
+    assert.equal(tooLarge.status, 413);
+    assert.equal(tooLarge.data.error.code, 'payload_too_large');
+
+    // Idle session: 6 ngày vẫn dùng được, 8 ngày thì bị từ chối (SESSION_IDLE_DAYS=7)
+    const dayMs = 86400000;
+    hardenApp.db.prepare('UPDATE sessions SET last_seen_at = ?').run(new Date(Date.now() - 6 * dayMs).toISOString());
+    assert.equal((await c.req('/api/auth/me')).data.authenticated, true);
+    hardenApp.db.prepare('UPDATE sessions SET last_seen_at = ?').run(new Date(Date.now() - 8 * dayMs).toISOString());
+    assert.equal((await c.req('/api/auth/me')).data.authenticated, false);
+  } finally {
+    await hardenApp.close();
+  }
+
+  // 12b. Cấu hình sai (NaN / Infinity) phải rơi về mặc định — không được vô hiệu hoá giới hạn
+  const badConfig = createConfig({
+    DUDU_DB_PATH: ':memory:',
+    MAX_COURSE_MB: 'abc',
+    MAX_DOCUMENT_MB: 'Infinity',
+    SESSION_TTL_DAYS: 'oops',
+    SESSION_IDLE_DAYS: 'Infinity',
+  });
+  assert.equal(badConfig.maxCourseBytes, 20 * 1024 * 1024);
+  assert.equal(badConfig.maxDocumentBytes, 25 * 1024 * 1024);
+  assert.equal(badConfig.sessionTtlDays, 30);
+  assert.equal(badConfig.sessionIdleDays, 30);
+
+  console.log('Full-Stack API OK: health/req-id, auth/scrypt/sessions/idle/recovery-codes, AES-256-GCM key, progress merge & XP bounds, analytics, leaderboard/privacy, course ownership, community publish/clone, AI proxy/quota/BYOK, rate limit, CORS/CSRF hardening, body limits, SQLite online backup.');
 } finally {
   await app.close();
 }

@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
   generateSessionToken,
+  hashPassword,
   hashPasswordAsync,
   hashToken,
   verifyPasswordAsync,
@@ -18,6 +19,15 @@ import {
 const USERNAME_RE = /^[a-zA-Z0-9_.-]{3,32}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RECOVERY_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 128;
+
+/**
+ * Hash giả sinh một lần mỗi process, dùng để vẫn chạy scrypt khi tài khoản không tồn tại.
+ * Nếu bỏ qua bước này, kẻ tấn công phân biệt được "user có thật" vs "không có thật"
+ * chỉ bằng thời gian phản hồi (scrypt ~60ms vs ~0ms).
+ */
+const DUMMY_PASSWORD_HASH = hashPassword(`dudu-timing-equalizer-${randomUUID()}`);
 
 function normalizeRecoveryCode(raw) {
   return String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -49,6 +59,12 @@ export function serializeUser(row) {
   };
 }
 
+/** Mốc thời gian: phiên bị coi là hết hạn nếu không hoạt động quá `SESSION_IDLE_DAYS` ngày. */
+function sessionIdleCutoff(config) {
+  const idleDays = Math.max(1, Number(config.sessionIdleDays || config.sessionTtlDays || 30));
+  return new Date(Date.now() - idleDays * 86400 * 1000).toISOString();
+}
+
 /** Đọc phiên đăng nhập từ HttpOnly cookie hoặc Authorization Bearer token. */
 export function resolveSession(req, db, config) {
   let rawToken = null;
@@ -64,13 +80,15 @@ export function resolveSession(req, db, config) {
 
   const tokenHash = hashToken(rawToken);
   const now = new Date().toISOString();
+  // Phiên tự hết hạn khi không dùng tới sau `SESSION_IDLE_DAYS` ngày (mặc định = TTL tuyệt đối).
+  const idleCutoff = sessionIdleCutoff(config);
   const row = db.prepare(`
     SELECT s.id AS session_id, s.expires_at, s.created_at AS session_created_at,
            u.*
     FROM sessions s
     JOIN users u ON u.id = s.user_id
-    WHERE s.token_hash = ? AND s.expires_at > ?
-  `).get(tokenHash, now);
+    WHERE s.token_hash = ? AND s.expires_at > ? AND s.last_seen_at > ?
+  `).get(tokenHash, now, idleCutoff);
 
   if (!row || row.role === 'system') return null;
 
@@ -171,8 +189,8 @@ export function registerAuthRoutes(router, { db, config, authLimiter, onLeaderbo
     if (email && !EMAIL_RE.test(email)) {
       throw new ApiError(400, 'invalid_email', 'Địa chỉ email không hợp lệ.');
     }
-    if (password.length < 6 || password.length > 128) {
-      throw new ApiError(400, 'invalid_password', 'Mật khẩu cần từ 6 đến 128 ký tự.');
+    if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
+      throw new ApiError(400, 'invalid_password', `Mật khẩu cần từ ${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự.`);
     }
     if (!displayName || displayName.length > 60) {
       throw new ApiError(400, 'invalid_display_name', 'Tên hiển thị cần từ 1 đến 60 ký tự.');
@@ -244,7 +262,14 @@ export function registerAuthRoutes(router, { db, config, authLimiter, onLeaderbo
       WHERE (username_lower = ? OR email_lower = ?) AND role != 'system'
     `).get(identifier, identifier);
 
-    if (!row || !(await verifyPasswordAsync(password, row.password_hash, row.password_salt))) {
+    // Luôn chạy scrypt, kể cả khi không tìm thấy tài khoản (chống dò user bằng timing).
+    const passwordMatches = await verifyPasswordAsync(
+      password,
+      row?.password_hash || DUMMY_PASSWORD_HASH.hash,
+      row?.password_salt || DUMMY_PASSWORD_HASH.salt,
+    );
+
+    if (!row || !passwordMatches) {
       throw new ApiError(401, 'invalid_credentials', 'Tên đăng nhập hoặc mật khẩu không đúng.');
     }
 
@@ -298,8 +323,8 @@ export function registerAuthRoutes(router, { db, config, authLimiter, onLeaderbo
     const currentPassword = String(body.currentPassword || '');
     const newPassword = String(body.newPassword || '');
 
-    if (newPassword.length < 6 || newPassword.length > 128) {
-      throw new ApiError(400, 'invalid_password', 'Mật khẩu mới cần từ 6 đến 128 ký tự.');
+    if (newPassword.length < MIN_PASSWORD_LENGTH || newPassword.length > MAX_PASSWORD_LENGTH) {
+      throw new ApiError(400, 'invalid_password', `Mật khẩu mới cần từ ${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự.`);
     }
 
     const row = db.prepare('SELECT password_hash, password_salt FROM users WHERE id = ?').get(user.id);
@@ -319,12 +344,13 @@ export function registerAuthRoutes(router, { db, config, authLimiter, onLeaderbo
   router.get('/api/auth/sessions', async (req, res, ctx) => {
     const user = requireAuth(ctx);
     const now = new Date().toISOString();
+    // Dùng cùng ngưỡng idle với resolveSession để danh sách thiết bị không hiện phiên đã bị từ chối.
     const rows = db.prepare(`
       SELECT id, user_agent, ip, created_at, last_seen_at, expires_at
       FROM sessions
-      WHERE user_id = ? AND expires_at > ?
+      WHERE user_id = ? AND expires_at > ? AND last_seen_at > ?
       ORDER BY last_seen_at DESC
-    `).all(user.id, now);
+    `).all(user.id, now, sessionIdleCutoff(config));
 
     sendJson(res, 200, {
       ok: true,
@@ -422,8 +448,8 @@ export function registerAuthRoutes(router, { db, config, authLimiter, onLeaderbo
     if (!identifier || !normalizedCode) {
       throw new ApiError(400, 'missing_recovery_fields', 'Hãy nhập tên đăng nhập/email và mã khôi phục.');
     }
-    if (newPassword.length < 6 || newPassword.length > 128) {
-      throw new ApiError(400, 'invalid_password', 'Mật khẩu mới cần từ 6 đến 128 ký tự.');
+    if (newPassword.length < MIN_PASSWORD_LENGTH || newPassword.length > MAX_PASSWORD_LENGTH) {
+      throw new ApiError(400, 'invalid_password', `Mật khẩu mới cần từ ${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự.`);
     }
 
     const userRow = db.prepare(`

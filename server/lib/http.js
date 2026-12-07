@@ -184,9 +184,37 @@ export function getClientIp(req, { trustProxy = false } = {}) {
 }
 
 /**
+ * Phân giải CORS_ORIGIN.
+ * `*` chỉ có nghĩa "cho phép đọc công khai" và KHÔNG bao giờ đi kèm credentials;
+ * muốn dùng cookie cross-origin thì phải liệt kê origin tường minh.
+ */
+export function parseCorsOrigins(raw) {
+  const value = String(raw || '').trim();
+  if (!value) return { allowAll: false, origins: [] };
+  if (value === '*') return { allowAll: true, origins: [] };
+  return {
+    allowAll: false,
+    origins: value.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean),
+  };
+}
+
+/** Origin có nằm trong allowlist CORS tường minh hay không (không tính same-origin). */
+export function isCorsOriginAllowed(originValue, config) {
+  if (!originValue) return false;
+  const { allowAll, origins } = parseCorsOrigins(config?.corsOrigin);
+  if (allowAll) return true;
+  try {
+    return origins.includes(new URL(originValue).origin.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Kiểm tra chống CSRF cho các request thay đổi dữ liệu (POST/PUT/PATCH/DELETE) dùng Cookie auth.
  * - Chặn Fetch Metadata `Sec-Fetch-Site: cross-site` trừ khi origin nằm trong CORS_ORIGIN whitelist.
  * - Nếu trình duyệt gửi Origin (hoặc Referer), bắt buộc trùng Host (hoặc CORS_ORIGIN whitelist).
+ * - `CORS_ORIGIN=*` KHÔNG được miễn trừ CSRF (wildcard là cấu hình chỉ-đọc, không phải tin cậy mọi origin).
  */
 export function assertCsrfSafe(req, config) {
   const method = (req.method || 'GET').toUpperCase();
@@ -197,9 +225,9 @@ export function assertCsrfSafe(req, config) {
     return;
   }
 
-  const allowedOrigins = config.corsOrigin && config.corsOrigin !== '*'
-    ? new Set(config.corsOrigin.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean))
-    : null;
+  // Chỉ origin được liệt kê tường minh trong CORS_ORIGIN mới được miễn kiểm tra CSRF.
+  // Cấu hình `*` cố tình bị bỏ qua ở đây: nó chỉ dành cho endpoint đọc công khai.
+  const { origins: allowedOriginList } = parseCorsOrigins(config.corsOrigin);
 
   const isAllowedOrigin = (originValue) => {
     if (!originValue) return false;
@@ -207,9 +235,7 @@ export function assertCsrfSafe(req, config) {
       const parsed = new URL(originValue);
       const reqHost = String(req.headers.host || '').toLowerCase();
       if (parsed.host.toLowerCase() === reqHost) return true;
-      if (config.corsOrigin === '*') return true;
-      if (allowedOrigins && allowedOrigins.has(parsed.origin.toLowerCase())) return true;
-      return false;
+      return allowedOriginList.includes(parsed.origin.toLowerCase());
     } catch {
       return false;
     }

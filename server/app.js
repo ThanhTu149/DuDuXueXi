@@ -7,6 +7,8 @@ import {
   assertCsrfSafe,
   createRouter,
   getClientIp,
+  isCorsOriginAllowed,
+  parseCorsOrigins,
   sendJson,
   serveStaticDist,
 } from './lib/http.js';
@@ -25,7 +27,7 @@ const CONTENT_SECURITY_POLICY = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob:",
-  "connect-src 'self' https://generativelanguage.googleapis.com https://cdnjs.cloudflare.com",
+  "connect-src 'self' https://generativelanguage.googleapis.com https://cdnjs.cloudflare.com https://api.open-meteo.com",
   "worker-src 'self' blob: https://cdnjs.cloudflare.com",
   "object-src 'none'",
   "base-uri 'self'",
@@ -74,10 +76,13 @@ export function createApp({ configOverrides = {}, serveStatic = true, seed = tru
     }
 
     const origin = req.headers.origin;
-    if (origin && config.corsOrigin && (config.corsOrigin === '*' || config.corsOrigin.split(',').map((s) => s.trim()).includes(origin))) {
-      res.setHeader('Access-Control-Allow-Origin', origin);
-      res.setHeader('Access-Control-Allow-Credentials', 'true');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-DuDu-Client');
+    if (origin && isCorsOriginAllowed(origin, config)) {
+      const { allowAll } = parseCorsOrigins(config.corsOrigin);
+      // `*` không bao giờ đi kèm credentials: cookie auth chỉ hoạt động same-origin
+      // hoặc với allowlist origin tường minh (tránh việc mọi website đọc/ghi hộ người dùng).
+      res.setHeader('Access-Control-Allow-Origin', allowAll ? '*' : origin);
+      if (!allowAll) res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-DuDu-Client, X-DuDu-Account');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
       res.setHeader('Vary', 'Origin');
     }
@@ -119,6 +124,10 @@ export function createApp({ configOverrides = {}, serveStatic = true, seed = tru
 
         const auth = resolveSession(req, db, config);
         reqUserId = auth?.user?.id || null;
+        const expectedUserId = req.headers['x-dudu-account'];
+        if (reqUserId && expectedUserId && expectedUserId !== reqUserId) {
+          throw new ApiError(409, 'account_changed', 'Tài khoản trên trình duyệt đã thay đổi. Hãy tải lại trang.');
+        }
         const ctx = {
           params: matched.params,
           query: url.searchParams,

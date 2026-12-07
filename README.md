@@ -21,7 +21,7 @@ Mười bài giáo trình có sẵn được nạp từ `data/`; khóa học t�
 - **Kho khóa học Cộng đồng**: chia sẻ khóa học tự tạo kèm thẻ chủ đề & mã chia sẻ, tìm kiếm, xem trước bài học và nhân bản 1 chạm về thư viện cá nhân (kèm 2 khóa học mẫu chính thức).
 - **Bảng xếp hạng thực tế**: xếp hạng XP theo tuần (ISO week) và tổng XP mọi thời đại giữa các học viên, có tuỳ chọn ẩn/hiện riêng tư.
 - **Gia sư Trúc AI**: trò chuyện hỏi đáp ngữ pháp, sửa câu tiếng Trung và tạo ví dụ theo đúng ngữ cảnh bài đang mở, lưu lịch sử bền vững trong SQLite.
-- **Bảo mật & Vận hành Production**: hỗ trợ biến môi trường `GEMINI_API_KEY` dùng chung (giới hạn quota ngày `SERVER_AI_DAILY_LIMIT` / `SERVER_AI_DAILY_CHARS`) hoặc mã hoá key cá nhân bằng **AES-256-GCM** trên server, tự động bật `COOKIE_SECURE` khi `NODE_ENV=production`, chặn gian lận XP bất thường phía server, log JSON kèm `X-Request-Id` và lệnh sao lưu nóng `npm run db:backup`.
+- **Bảo mật & Vận hành Production**: hỗ trợ biến môi trường `GEMINI_API_KEY` dùng chung (giới hạn quota ngày `SERVER_AI_DAILY_LIMIT` / `SERVER_AI_DAILY_CHARS`) hoặc mã hoá key cá nhân bằng **AES-256-GCM** trên server, tự động bật `COOKIE_SECURE` khi `NODE_ENV=production`, chặn gian lận XP bất thường phía server (trần XP theo loại sự kiện, trần XP sự kiện mỗi ngày, bỏ XP khi gửi trùng câu trả lời), tự hoàn quota AI dùng chung khi Gemini lỗi, log JSON kèm `X-Request-Id` và lệnh sao lưu nóng `npm run db:backup`.
 
 Xem chi tiết kiến trúc và toàn bộ REST API tại [docs/FULLSTACK.md](docs/FULLSTACK.md).
 
@@ -121,7 +121,9 @@ Các kiểm thử Gemini dùng phản hồi giả lập, không gọi API thật
 
 - Giao diện **Lingora-style** 3 cột thoáng (Sidebar cố định `100vh`, Main Canvas, Right Panel tích hợp mục tiêu + chuỗi 7 ngày + Pomodoro), thẻ kỹ năng pastel dịu mắt và **Hero Gấu trúc 3D song giao diện** tự đổi ảnh theo Sáng/Tối.
 - Hỗ trợ `Sáng` / `Tối` / `Tự động` (06:00–18:00) và 3 bảng màu `Học thuật` / `Hoa đào` / `Biển xanh`; mọi bảng màu đều có biến thể tối riêng đạt chuẩn tương phản WCAG AA.
-- Typography: **Lora** cho tiêu đề, **Be Vietnam Pro** cho nội dung tiếng Việt, **JetBrains Mono** cho Pinyin và **Noto Sans SC** cho chữ Hán; tab bar cuộn ngang, toolbar bài học tự xếp lại trên điện thoại.
+- Typography: **Baloo 2** (bo tròn, dễ thương) cho tiêu đề, **Be Vietnam Pro** cho nội dung tiếng Việt, **JetBrains Mono** cho Pinyin và **Noto Sans SC** cho chữ Hán; tab bar cuộn ngang, toolbar bài học tự xếp lại trên điện thoại.
+- **Dashboard Sáng V2**: trang chủ chế độ Sáng có thanh bên riêng (đầy đủ mục Ôn tập, Hồ sơ, Luyện tập; menu tài khoản có Hồ sơ & Đăng xuất; nút Đăng nhập/Tạo tài khoản cho khách), bài học gần đây và **Góc sống động** (thời tiết Trung Quốc, Gấu Trúc động viên, đố nhanh 10s, tiếng lóng Gen Z).
+- **DuDuVip (xem trước)**: bật/tắt giao diện Ngọc Lục Bảo (Tối) / Bạch Ngọc Hoàng Kim (Sáng) miễn phí. Đây là bản xem trước giao diện: chưa thu phí và chưa cấp quyền lợi phía máy chủ (XP, quota AI vẫn như gói Free).
 - Điều hướng bằng **Hash URL Routing** (`#/learn/1`, `#/library`, `#/review`…) hỗ trợ nút Back/Forward của trình duyệt và giữ nguyên màn hình khi F5.
 - Motion có kiểm soát (`prefers-reduced-motion`), micro-interaction khi trả lời đúng/sai, XP bay lên, confetti khi hoàn hảo, skeleton shimmer khi tải.
 - Toàn bộ ảnh Hero, thumbnail bài học 3D và hình nền đều nén chuẩn **WebP** siêu nhẹ kèm `loading="lazy"` và `preconnect` font.

@@ -482,6 +482,361 @@ html { -webkit-tap-highlight-color: transparent; }
     -webkit-backdrop-filter: blur(12px) saturate(1.2);
   }
 
+  .dudu-light-shell {
+    --bg-primary: #FAF9F5;
+    --bg-secondary: #FFFFFF;
+    --bg-tertiary: #F3F1EB;
+    --bg-primary-rgb: 250 249 245;
+    --bg-secondary-rgb: 255 255 255;
+    --bg-tertiary-rgb: 243 241 235;
+    --text-primary: #1C1F26;
+    --text-secondary: #4A4F57;
+    --border: #E7E5E0;
+    --border-strong: #CCC8BE;
+    --border-rgb: 231 229 224;
+    --border-strong-rgb: 204 200 190;
+    --accent: #315837;
+    --accent-hover: #26472B;
+    --accent-subtle: #EEF4EC;
+    --accent-rgb: 49 88 55;
+    --accent-subtle-rgb: 238 244 236;
+    --on-accent: #FFFFFF;
+    min-height: 100dvh;
+    background-color: var(--bg-primary);
+  }
+
+  .dudu-light-title {
+    font-family: var(--font-brand);
+    font-weight: 800;
+    color: var(--text-primary);
+  }
+
+  .dudu-light-header {
+    border-color: var(--border);
+    background: var(--bg-secondary);
+    backdrop-filter: none;
+  }
+
+  .dudu-light-header-inner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 73px;
+    max-width: 1536px;
+    margin-inline: auto;
+    padding-inline: clamp(16px, 3vw, 32px);
+  }
+
+  .dudu-light-search, .dudu-light-theme {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    color: var(--text-secondary);
+  }
+
+  .dudu-light-search {
+    width: min(348px, 100%);
+    min-width: 0;
+    height: 42px;
+    padding-inline: 13px;
+    background: var(--bg-primary);
+    font-size: 14px;
+  }
+
+  .dudu-light-theme {
+    flex: none;
+    min-height: 38px;
+    padding-inline: 12px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .dudu-light-search:hover, .dudu-light-theme:hover, .dudu-light-shortcut:hover {
+    border-color: var(--border-strong);
+  }
+
+  .dudu-light-sidebar {
+    @apply fixed inset-y-0 left-0 z-50 flex flex-col transition-transform duration-200 ease-out;
+    width: 236px;
+    height: 100dvh;
+    padding: 20px 16px;
+    border-right: 1px solid var(--border);
+    background: var(--bg-secondary);
+  }
+
+  .dudu-light-nav {
+    display: flex;
+    flex: 1 1 0%;
+    flex-direction: column;
+    gap: 3px;
+    margin-block: 30px 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .dudu-light-nav button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: var(--radius-lg);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    text-align: left;
+  }
+
+  .dudu-light-nav button:hover, .dudu-light-nav button[aria-current="page"] {
+    color: var(--accent);
+    background: var(--accent-subtle);
+  }
+
+  .dudu-light-nav button[aria-current="page"] {
+    font-weight: 700;
+  }
+
+  .dudu-light-account {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-primary);
+  }
+
+  .dudu-light-account-panel {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    width: 240px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    background: var(--bg-secondary);
+    box-shadow: 0 1px 3px rgb(28 31 38 / 3%), 0 4px 16px -2px rgb(28 31 38 / 6%);
+  }
+
+  .dudu-light-logout {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 11px;
+    border-radius: var(--radius-md);
+    color: #AB403A;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .dudu-light-logout:hover { background: #F7EDEC; }
+
+  .dudu-light-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 11px;
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .dudu-light-menu-item:hover { background: var(--accent-subtle); color: var(--accent); }
+
+  .dudu-light-nav button.dudu-light-nav-more {
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+
+  .dudu-light-lesson {
+    gap: 4px;
+    padding: 12px;
+  }
+
+  .dudu-light-lesson:not(:disabled):hover { border-color: var(--border-strong); }
+
+  .dudu-light-lesson-frame {
+    display: block;
+    width: 100%;
+    height: 96px;
+    margin-bottom: 6px;
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    background: var(--bg-tertiary);
+  }
+
+  .dudu-light-main {
+    min-width: 0;
+    padding: 27px clamp(16px, 3vw, 32px) 48px;
+  }
+
+  .dudu-light-dashboard {
+    display: flex;
+    flex-direction: column;
+    gap: 21px;
+  }
+
+  .dudu-light-hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 34px;
+    padding: 26px 32px;
+    border: 1px solid #DBE7DB;
+    border-radius: var(--radius-3xl);
+    background: var(--accent-subtle);
+  }
+
+  h1.dudu-light-welcome {
+    overflow-wrap: anywhere;
+    font-size: clamp(30px, 4vw, 46px);
+    line-height: 1.12;
+  }
+
+  .dudu-light-goal {
+    width: min(400px, 100%);
+    margin-top: 20px;
+  }
+
+  .dudu-light-goal .dudu-light-progress { background: #D8E6D8; }
+
+  .dudu-light-badge {
+    display: inline-flex;
+    padding: 4px 10px;
+    border-radius: var(--radius-full);
+    background: #FBF3E0;
+    color: #8A6200;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .dudu-light-primary, .dudu-light-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 0 15px;
+    border-radius: var(--radius-lg);
+    box-shadow: none;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .dudu-light-hero .dudu-light-primary { padding-inline: 20px; }
+  .dudu-light-hero .dudu-light-secondary { color: var(--accent); border-color: var(--border-strong); }
+
+  .dudu-light-mascot {
+    display: grid;
+    flex: none;
+    gap: 9px;
+    justify-items: center;
+  }
+
+  .dudu-light-mascot > img {
+    width: 206px;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: var(--radius-2xl);
+  }
+
+  .dudu-light-mascot > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  h2.dudu-light-section-title {
+    margin-bottom: 10px;
+    font: 800 26px/1.15 var(--font-brand);
+    color: var(--text-primary);
+  }
+
+  .dudu-light-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .dudu-light-card {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 8px;
+    padding: 17px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    background: var(--bg-secondary);
+    text-align: left;
+  }
+
+  .dudu-light-shortcut {
+    gap: 5px;
+    min-height: 84px;
+  }
+
+  .dudu-light-tool-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font: 800 19px/1.15 var(--font-brand);
+  }
+
+  .dudu-light-caption {
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.46;
+  }
+
+  .dudu-light-tone {
+    min-height: 34px;
+    border-radius: var(--radius-md);
+    background: var(--accent-subtle);
+    color: var(--accent);
+    font-size: 19px;
+    font-weight: 600;
+  }
+
+  .dudu-light-text-action {
+    align-self: flex-start;
+    border-radius: var(--radius-md);
+    color: var(--accent);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+  }
+
+  .dudu-light-text-action:hover { text-decoration: underline; }
+
+  @media (min-width: 1200px) {
+    .dudu-light-grid:not(.dudu-light-grid-guest) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 1023px) {
+    .dudu-light-main { padding-bottom: 100px; }
+  }
+
+  @media (max-width: 639px) {
+    .dudu-light-header-inner { min-height: 62px; }
+    .dudu-light-hero { flex-direction: column-reverse; align-items: stretch; gap: 16px; padding: 20px; }
+    .dudu-light-mascot > img { width: 132px; height: 132px; }
+    .dudu-light-tool-title { overflow-wrap: anywhere; }
+  }
+
+  @media (max-width: 420px) {
+    .dudu-light-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+
   .learn-toolbar {
     position: relative;
     z-index: 1;

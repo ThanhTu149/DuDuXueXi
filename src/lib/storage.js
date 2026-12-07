@@ -462,12 +462,12 @@ export function readProgress({ key = PROGRESS_STORAGE_KEY, storage = null } = {}
 }
 
 /** Kết quả ghi progress; `ok:false` kèm `error.userMessage` để hiển thị toast. */
-export function writeProgress(progress, { key = PROGRESS_STORAGE_KEY, storage = null, notify = true, tabId = TAB_ID } = {}) {
+export function writeProgress(progress, { key = PROGRESS_STORAGE_KEY, storage = null, notify = true, tabId = TAB_ID, savedAt = new Date().toISOString() } = {}) {
   const validated = validateProgress(progress);
   if (!validated.ok) {
     return { ok: false, error: new StorageError('invalid', 'Không lưu được tiến độ: dữ liệu không hợp lệ.', { key }), bytes: 0 };
   }
-  const payload = { ...validated.progress, _schemaVersion: PROGRESS_SCHEMA_VERSION, _savedAt: new Date().toISOString() };
+  const payload = { ...validated.progress, _schemaVersion: PROGRESS_SCHEMA_VERSION, _savedAt: savedAt };
   const target = storage || getLocalStorage();
   if (!target) return { ok: false, error: new StorageError('unavailable', null, { key }), bytes: 0 };
   let serialized;

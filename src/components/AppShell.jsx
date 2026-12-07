@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ALL_GLOSSARY_ENTRIES } from '../data-loader.js';
+import { getDailyGoldWord } from '../lib/livingWidgetsData.js';
 import { getDueEntries } from '../lib/pedagogy.js';
 import { getWeekKey, localDate } from '../lib/progressState.js';
 import { speak } from '../lib/studyHelpers.js';
@@ -13,16 +14,6 @@ import {
   SoundWaveIcon,
   SparkBadgeIcon,
 } from './WidgetIcons.jsx';
-
-const DAILY_GOLD_WORDS = [
-  { zh: '加油', pinyin: 'jiāyóu', vi: 'Cố lên! (Nghĩa đen: đổ thêm dầu — câu cổ vũ quen thuộc nhất của người Trung Quốc).' },
-  { zh: '厉害', pinyin: 'lìhai', vi: 'Đỉnh / Lợi hại! (Dùng khen ai đó giỏi xuất sắc trong đời sống hằng ngày).' },
-  { zh: '慢慢来', pinyin: 'mànmàn lái', vi: 'Cứ từ từ thôi — nhắc bản thân học đều mỗi ngày không cần vội.' },
-  { zh: '坚持', pinyin: 'jiānchí', vi: 'Kiên trì — chìa khóa để bật phản xạ tiếng Trung tự nhiên.' },
-  { zh: '开心', pinyin: 'kāixīn', vi: 'Vui vẻ, mở lòng — chúc một ngày học tập thật nhiều năng lượng.' },
-  { zh: '缘分', pinyin: 'yuánfèn', vi: 'Duyên phận — một từ cực đẹp và đậm nét văn hóa Á Đông.' },
-  { zh: '辛苦了', pinyin: 'xīnkǔ le', vi: 'Bạn vất vả rồi! — câu cảm ơn ấm áp người bản xứ dùng mỗi ngày.' },
-];
 
 export function Header({
   progress,
@@ -77,7 +68,7 @@ export function Header({
               title="Xem các gói DuDu Free & DuDuVip"
             >
               {isVip && <CrownIcon className="h-3.5 w-3.5" />}
-              <span>{isVip ? 'DUDUVIP · 2× XP' : 'GÓI FREE'}</span>
+              <span>{isVip ? 'DUDUVIP' : 'GÓI FREE'}</span>
             </button>
           )}
 
@@ -92,7 +83,7 @@ export function Header({
             title="Mở Gia sư Trúc AI"
           >
             <SparkBadgeIcon className="h-3.5 w-3.5" />
-            <span>{isVip ? 'AI Pro: Vô hạn' : 'AI: 10 lượt/ngày'}</span>
+            <span>{isVip ? 'Gia sư AI Pro' : 'Gia sư AI'}</span>
           </button>
 
           <button onClick={() => onNavigate('dashboard')} className="hidden h-9 items-center gap-1.5 rounded-full border border-border/60 bg-surface px-2.5 text-[12.5px] font-semibold text-text-primary shadow-xs transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-border-strong hover:shadow-sm active:scale-[0.98] focus-visible:ring-2 sm:inline-flex" title="Xem chuỗi ngày học" aria-label={`Chuỗi ${progress.streak} ngày`}><Icon.Flame className="h-4 w-4 text-accent-orange" /><span className="tabular-nums">{progress.streak}</span></button>
@@ -311,8 +302,8 @@ export function Sidebar({
                     <CrownIcon className="h-3.5 w-3.5" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className={`block truncate font-brand text-[13px] font-extrabold ${isVipDark ? 'text-[#F2C55C]' : 'text-[#8A5B0B]'}`}>DuDu · VIP #1</span>
-                    <span className={`block truncate text-[10px] ${isVipDark ? 'text-[#B8CEBF]' : 'text-[#6B5C3E]'}`}>2× XP Boost · AI Pro Bật</span>
+                    <span className={`block truncate font-brand text-[13px] font-extrabold ${isVipDark ? 'text-[#F2C55C]' : 'text-[#8A5B0B]'}`}>DuDuVip · Xem trước</span>
+                    <span className={`block truncate text-[10px] ${isVipDark ? 'text-[#B8CEBF]' : 'text-[#6B5C3E]'}`}>Giao diện VIP đang bật</span>
                   </span>
                 </span>
               </button>
@@ -390,10 +381,9 @@ export function Sidebar({
 }
 
 function WordOfTheDayCard({ isVip, isDark, panelClass }) {
-  const daySeed = new Date().getDate() + new Date().getMonth() * 31;
   const [offset, setOffset] = useState(0);
   const [saved, setSaved] = useState(false);
-  const word = DAILY_GOLD_WORDS[(daySeed + offset) % DAILY_GOLD_WORDS.length];
+  const word = getDailyGoldWord(offset);
 
   return (
     <section className={panelClass}>
@@ -497,7 +487,7 @@ export function RightPanel({ progress, onNavigate, pomodoro, showStackedBelowXl 
                     : 'bg-subtle text-text-muted'
               }`}
             >
-              {isVip ? '2× XP' : `${thisWeekXp} XP tuần`}
+              {`${thisWeekXp} XP tuần`}
             </span>
           </div>
 
@@ -532,7 +522,7 @@ export function RightPanel({ progress, onNavigate, pomodoro, showStackedBelowXl 
                 <span className="text-xs font-semibold text-text-primary tabular-nums">Chuỗi {progress.streak} ngày</span>
                 <span title="Khiên tự động giữ chuỗi nếu lỡ nghỉ 1 ngày" className="inline-flex items-center gap-1 rounded-full bg-accent-2-subtle px-2 py-0.5 text-[10px] font-semibold text-accent-2 tabular-nums">
                   <ShieldCheckIcon className="h-3 w-3" />
-                  <span>{isVip ? 'Vô hạn' : `${progress.streakFreezes ?? 1}/1 Free`}</span>
+                  <span>{`${Math.max(0, Number(progress.streakFreezes ?? 1))}/2 khiên`}</span>
                 </span>
               </div>
               <span className="text-[11px] font-medium text-text-muted">7 ngày qua</span>

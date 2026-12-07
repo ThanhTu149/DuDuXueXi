@@ -6,8 +6,56 @@ import { getUserSettingsSnapshot } from './settings.js';
 
 const MAX_COURSE_ID_LEN = 120;
 
+/** XP tối đa máy chủ chấp nhận cho mỗi loại sự kiện (khớp bảng thưởng XP phía client). */
+export const EVENT_XP_CAPS = Object.freeze({
+  quiz_answer: 20,
+  lesson_complete: 60,
+  boss_win: 120,
+  pomodoro_complete: 30,
+  srs_review: 15,
+  dictation: 40,
+  pronunciation: 15,
+  course_clone: 0,
+});
+/** Tổng XP sự kiện tối đa mỗi người dùng trong 1 ngày (UTC) — chặn spam API đẩy trần XP. */
+export const DAILY_EVENT_XP_CAP = 6000;
+/** Hai lần trả lời cùng một câu hỏi trong khoảng này được coi là gửi trùng. */
+const DUPLICATE_ANSWER_WINDOW_MS = 3000;
+
 function isPlainObject(v) {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+}
+
+/**
+ * Chọn trạng thái chuỗi ngày/ngày học từ bản có ngày học gần nhất.
+ * Không lấy max mù quáng: nếu thiết bị mới hơn đã reset chuỗi vì bỏ lỡ ngày thì giữ kết quả đó,
+ * còn nếu thiết bị "cũ" thực ra đã học muộn hơn thì không để mất chuỗi của nó.
+ */
+export function mergeDailyState(merged, older, newer) {
+  const oDate = String(older.lastStudyDate || '');
+  const nDate = String(newer.lastStudyDate || '');
+  if (oDate || nDate) {
+    const source = oDate > nDate ? older : newer;
+    merged.lastStudyDate = source.lastStudyDate;
+    merged.streak = oDate === nDate
+      ? Math.max(Number(older.streak) || 0, Number(newer.streak) || 0)
+      : Number(source.streak) || 0;
+    if (source.streakFreezes !== undefined) merged.streakFreezes = source.streakFreezes;
+    if (source.lastFrozenDate !== undefined) merged.lastFrozenDate = source.lastFrozenDate;
+  }
+  for (const [dateKey, countKey] of [['todayDate', 'todayCount'], ['pomodoroDate', 'pomodoroSessions']]) {
+    const oDay = String(older[dateKey] || '');
+    const nDay = String(newer[dateKey] || '');
+    if (!oDay && !nDay) continue;
+    if (oDay === nDay) {
+      merged[countKey] = Math.max(Number(older[countKey]) || 0, Number(newer[countKey]) || 0);
+    } else {
+      const source = oDay > nDay ? older : newer;
+      merged[dateKey] = source[dateKey];
+      merged[countKey] = Number(source[countKey]) || 0;
+    }
+  }
+  return merged;
 }
 
 /**
@@ -58,12 +106,14 @@ export function mergeServerProgress(existing, incoming) {
     merged.studyDays = days;
   }
 
-  if (isPlainObject(older.weeklyXP) || isPlainObject(newer.weeklyXP)) {
-    const weeks = { ...(isPlainObject(older.weeklyXP) ? older.weeklyXP : {}) };
-    for (const [week, xp] of Object.entries(isPlainObject(newer.weeklyXP) ? newer.weeklyXP : {})) {
-      weeks[week] = Math.max(Number(weeks[week]) || 0, Number(xp) || 0);
+  for (const field of ['dailyXp', 'weeklyXP']) {
+    if (isPlainObject(older[field]) || isPlainObject(newer[field])) {
+      const totals = { ...(isPlainObject(older[field]) ? older[field] : {}) };
+      for (const [period, xp] of Object.entries(isPlainObject(newer[field]) ? newer[field] : {})) {
+        totals[period] = Math.max(Number(totals[period]) || 0, Number(xp) || 0);
+      }
+      merged[field] = totals;
     }
-    merged.weeklyXP = weeks;
   }
 
   // Hợp nhất tiến độ từng bài (giữ trạng thái completed + union attemptedIds/correctIds)
@@ -78,12 +128,14 @@ export function mergeServerProgress(existing, incoming) {
       const n = newer.baiProgress?.[key] || {};
       const attemptedIds = [...new Set([...(Array.isArray(o.attemptedIds) ? o.attemptedIds : []), ...(Array.isArray(n.attemptedIds) ? n.attemptedIds : [])])];
       const correctIds = [...new Set([...(Array.isArray(o.correctIds) ? o.correctIds : []), ...(Array.isArray(n.correctIds) ? n.correctIds : [])])];
+      const firstAttemptCorrectIds = [...new Set([...(Array.isArray(o.firstAttemptCorrectIds) ? o.firstAttemptCorrectIds : []), ...(Array.isArray(n.firstAttemptCorrectIds) ? n.firstAttemptCorrectIds : [])])];
       bp[key] = {
         ...o,
         ...n,
         completed: Boolean(o.completed || n.completed),
         attemptedIds,
         correctIds,
+        firstAttemptCorrectIds,
         quizDone: Math.max(Number(o.quizDone) || 0, Number(n.quizDone) || 0, attemptedIds.length),
         quizCorrect: Math.max(Number(o.quizCorrect) || 0, Number(n.quizCorrect) || 0, correctIds.length),
       };
@@ -114,6 +166,7 @@ export function mergeServerProgress(existing, incoming) {
   // Giữ XP và chỉ số tích luỹ không bị lùi do thiết bị cũ chưa cập nhật
   merged.xp = Math.max(Number(older.xp) || 0, Number(newer.xp) || 0);
   merged.bossWins = Math.max(Number(older.bossWins) || 0, Number(newer.bossWins) || 0);
+  mergeDailyState(merged, older, newer);
   if (isPlainObject(older.accuracy) || isPlainObject(newer.accuracy)) {
     const oAcc = older.accuracy || { correct: 0, total: 0 };
     const nAcc = newer.accuracy || { correct: 0, total: 0 };
@@ -122,7 +175,7 @@ export function mergeServerProgress(existing, incoming) {
       : { correct: Number(oAcc.correct) || 0, total: Number(oAcc.total) || 0 };
   }
 
-  merged._savedAt = new Date(Math.max(aAt, bAt, Date.now())).toISOString();
+  merged._savedAt = new Date(Math.max(aAt, bAt) || Date.now()).toISOString();
   return merged;
 }
 
@@ -150,7 +203,7 @@ export function enforcePlausibleXp(finalProgress, existingProgress = null, verif
     ? finalProgress.studyDays.length
     : (isPlainObject(finalProgress.studyDays) ? Object.keys(finalProgress.studyDays).length : 0);
   const srsReps = isPlainObject(finalProgress.srs)
-    ? Object.values(finalProgress.srs).reduce((sum, item) => sum + Math.max(0, Math.floor(Number(item?.reps) || 0)), 0)
+    ? Object.values(finalProgress.srs).reduce((sum, item) => sum + Math.max(0, Math.floor(Number(item?.repetitions ?? item?.reps) || 0)), 0)
     : 0;
   const pomodoroCount = Math.max(
     0,
@@ -430,17 +483,38 @@ export function registerSyncRoutes(router, { db, config, onLeaderboardInvalidate
     const bai = Number.isInteger(Number(body.bai)) ? Number(body.bai) : null;
     const questionId = body.questionId ? String(body.questionId).slice(0, 120) : null;
     const isCorrect = body.isCorrect === undefined || body.isCorrect === null ? null : (body.isCorrect ? 1 : 0);
-    const xpEarned = Math.max(0, Math.min(1000, Math.floor(Number(body.xpEarned) || 0)));
+    const requestedXp = Math.max(0, Math.floor(Number(body.xpEarned) || 0));
     const meta = isPlainObject(body.meta) ? sanitizeDeep(body.meta) : {};
-    const now = new Date().toISOString();
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
     const id = `evt-${randomUUID()}`;
+
+    // Máy chủ tự quyết XP được ghi nhận: chặn trần theo loại sự kiện, bỏ XP khi gửi trùng,
+    // và giới hạn tổng XP sự kiện mỗi ngày để không ai spam API đẩy trần XP bảng xếp hạng.
+    let xpEarned = Math.min(requestedXp, EVENT_XP_CAPS[eventType] ?? 0);
+    if (xpEarned > 0 && eventType === 'quiz_answer' && questionId) {
+      const duplicate = db.prepare(`
+        SELECT 1 FROM study_events
+        WHERE user_id = ? AND course_id = ? AND event_type = 'quiz_answer' AND question_id = ? AND created_at > ?
+        LIMIT 1
+      `).get(user.id, courseId, questionId, new Date(nowMs - DUPLICATE_ANSWER_WINDOW_MS).toISOString());
+      if (duplicate) xpEarned = 0;
+    }
+    if (xpEarned > 0) {
+      const today = now.slice(0, 10);
+      const usedToday = Number(db.prepare(`
+        SELECT COALESCE(SUM(xp_earned), 0) AS total FROM study_events
+        WHERE user_id = ? AND created_at >= ?
+      `).get(user.id, `${today}T00:00:00.000Z`)?.total) || 0;
+      xpEarned = Math.max(0, Math.min(xpEarned, DAILY_EVENT_XP_CAP - usedToday));
+    }
 
     db.prepare(`
       INSERT INTO study_events (id, user_id, course_id, event_type, bai, question_id, is_correct, xp_earned, meta_json, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(id, user.id, courseId, eventType, bai, questionId, isCorrect, xpEarned, JSON.stringify(meta), now);
 
-    sendJson(res, 201, { ok: true, id, createdAt: now });
+    sendJson(res, 201, { ok: true, id, createdAt: now, xpEarned });
   });
 
   router.get('/api/analytics', async (req, res, ctx) => {

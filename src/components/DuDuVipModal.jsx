@@ -16,7 +16,7 @@ const PLANS = [
       '10 bài Hán Ngữ Tập 2 đầy đủ',
       'Lịch ôn tập SM-2 tiêu chuẩn',
       '1 Khiên Streak Freeze bảo vệ chuỗi',
-      '10 lượt hỏi Gia sư Trúc AI / ngày',
+      'Gia sư Trúc AI theo hạn mức dùng chung mỗi ngày',
       'Đồng bộ tiến độ qua Cloud SQLite',
     ],
   },
@@ -122,7 +122,7 @@ export default function DuDuVipModal({ isOpen, isVip, onClose, onSetVip }) {
               Nâng cấp <span className="text-[#F2C55C]">DuDuVip</span> — Học nhanh gấp 3 lần
             </h2>
             <p className="mt-2 text-xs leading-relaxed text-[#CDE0D4] sm:text-sm">
-              Trải nghiệm trọn vẹn giao diện Ngọc Lục Bảo & Vàng Champagne, Gia sư Trúc AI không giới hạn, nhập giáo trình PDF tự động và khiên bảo vệ chuỗi vô hạn.
+              Xem trước giao diện Ngọc Lục Bảo & Vàng Champagne miễn phí ngay hôm nay. Các quyền lợi trả phí bên dưới là lộ trình dự kiến và sẽ được kích hoạt khi DuDuVip chính thức mở bán.
             </p>
           </div>
         </div>
@@ -234,7 +234,7 @@ export default function DuDuVipModal({ isOpen, isVip, onClose, onSetVip }) {
                       onClick={activateVip}
                       className="w-full rounded-full bg-[#F2C55C] py-2.5 text-xs font-extrabold text-[#132119] shadow-sm transition-[background-color,transform] duration-150 hover:bg-[#FFD573] active:scale-[0.98]"
                     >
-                      {isVip ? 'Đang bật trải nghiệm DuDuVip ✓' : 'Kích hoạt trải nghiệm DuDuVip →'}
+                      {isVip ? 'Đang xem trước giao diện DuDuVip ✓' : 'Xem trước giao diện DuDuVip →'}
                     </button>
                   ) : (
                     <button
@@ -242,7 +242,7 @@ export default function DuDuVipModal({ isOpen, isVip, onClose, onSetVip }) {
                       onClick={activateVip}
                       className="w-full rounded-full bg-[#EAF3EC] py-2.5 text-xs font-bold text-[#255C3B] transition-[background-color,transform] duration-150 hover:bg-[#DCECE0] active:scale-[0.98] dark:bg-[#1F3428] dark:text-[#86D3A3] dark:hover:bg-[#284233]"
                     >
-                      Dùng thử nhóm 5 người
+                      Xem trước giao diện nhóm
                     </button>
                   )}
                 </div>
@@ -255,11 +255,11 @@ export default function DuDuVipModal({ isOpen, isVip, onClose, onSetVip }) {
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E6DDD0] bg-white px-4 py-3 text-[11.5px] text-[#5A675F] dark:border-[#2A4234] dark:bg-[#14231B] dark:text-[#B5C9BC]">
           <span className="inline-flex items-center gap-1.5 font-medium">
             <SparkBadgeIcon className="h-3.5 w-3.5 text-[#C68B3E]" />
-            <span>Thanh toán 1 chạm: VietQR · MoMo · ZaloPay · Visa/Mastercard</span>
+            <span>Sắp ra mắt: thanh toán VietQR · MoMo · ZaloPay · Visa/Mastercard</span>
           </span>
           <span className="inline-flex items-center gap-1.5 font-semibold text-[#2E6B47] dark:text-[#74C693]">
             <ShieldCheckIcon className="h-3.5 w-3.5" />
-            <span>Hủy bất cứ lúc nào · Chế độ dùng thử VIP miễn phí ngay trên web</span>
+            <span>Hiện là bản xem trước giao diện · Không thu phí, không cần thẻ</span>
           </span>
         </div>
       </section>

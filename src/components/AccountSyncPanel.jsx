@@ -177,6 +177,8 @@ export default function AccountSyncPanel({ cloud, onOpenAuth, onCloudDataApplied
         return;
       }
       setNotice({ ok: true, text: 'Đã đăng xuất. Tiến độ cục bộ vẫn được giữ (tài khoản khác đăng nhập sẽ tự cô lập dữ liệu).' });
+    } catch (error) {
+      setNotice({ ok: false, text: error.message || 'Chưa đăng xuất được. Vui lòng thử lại.' });
     } finally {
       setBusy(false);
     }
@@ -306,10 +308,10 @@ export default function AccountSyncPanel({ cloud, onOpenAuth, onCloudDataApplied
           <input
             type="password"
             required
-            minLength={6}
+            minLength={8}
             value={newPassword}
             onChange={(event) => setNewPassword(event.target.value)}
-            placeholder="Mật khẩu mới (ít nhất 6 ký tự)"
+            placeholder="Mật khẩu mới (ít nhất 8 ký tự)"
             className="input w-full"
           />
           <div className="flex gap-2">

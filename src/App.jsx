@@ -53,6 +53,7 @@ import ContentEditorModal from './components/editors/ContentEditorModal.jsx';
 import TypingEditorModal from './components/editors/TypingEditorModal.jsx';
 import WordEditorModal from './components/editors/WordEditorModal.jsx';
 import { Header, RightPanel, Sidebar } from './components/AppShell.jsx';
+import { LightDashboardHeader, LightDashboardSidebar } from './components/LightDashboardShell.jsx';
 import {
   AchievementToast,
   BackgroundLayer,
@@ -66,6 +67,7 @@ import {
   usePomodoro,
 } from './components/StudyUi.jsx';
 import HomeScreen from './screens/HomeScreen.jsx';
+import HomeLightScreen from './screens/HomeLightScreen.jsx';
 
 const LibraryScreen = lazy(() => import('./screens/LibraryScreen.jsx'));
 const ImportScreen = lazy(() => import('./screens/ImportScreen.jsx'));
@@ -129,6 +131,7 @@ export default function App() {
   const [authModal, setAuthModal] = useState({ open: false, mode: 'login' });
   const [isVip, setIsVip] = useState(() => Boolean(readStorage('dudu-vip-preview', false)));
   const [vipModalOpen, setVipModalOpen] = useState(false);
+  const lightHome = screen === 'home' && effectiveTheme === 'light';
 
   const setVipMode = useCallback((nextVal) => {
     const val = Boolean(nextVal);
@@ -273,30 +276,72 @@ export default function App() {
     return () => window.removeEventListener('dudu-sw-update', onSwUpdate);
   }, []);
 
-  const applyCloudData = useCallback((payload) => {
+  const loadCourseInApp = useCallback((course) => {
+    const count = activateCourseData(course);
+    applyBuiltInEdits(course);
+    LESSONS.splice(0, LESSONS.length, ...Array.from({ length: count }, (_, index) => index + 1));
+    refreshPinyinIndex();
+    setActiveCourseId(course.id);
+    setActiveCourse(course);
+    setWordOverrides(Object.fromEntries(course.chapters.flatMap((chapter) => chapter.glossary?.entries || []).filter((entry) => entry.type === 'word').map((entry) => [entry.id, entry])));
+  }, []);
+
+  const applyCloudData = useCallback(async (payload) => {
     if (!payload) return;
-    const currentId = activeCourseIdRef.current || BUILT_IN_COURSE_ID;
+    let currentId = activeCourseIdRef.current || BUILT_IN_COURSE_ID;
+    let currentCourse = activeCourseRef.current;
+    if (payload.switchedAccount && currentId !== BUILT_IN_COURSE_ID) {
+      currentCourse = await getCourse(BUILT_IN_COURSE_ID);
+      if (!currentCourse) throw new Error('Không mở được khóa học mặc định sau khi đổi tài khoản.');
+      currentId = currentCourse.id;
+      loadCourseInApp(currentCourse);
+      setCurrentBai(1);
+      setQuizSession(null);
+      setTargetCourseId(null);
+      setGlossaryEntry(null);
+      setEditingWord(null);
+      setEditingContent(null);
+      setScreen('home');
+    }
     const nextProg = payload.progressByCourse?.[currentId];
+    // Registration creates a default settings row at the same time as the user.
+    const hasSavedSettings = payload.settings?.updatedAt && payload.settings.updatedAt !== payload.user?.createdAt;
+    const cloudPreferences = hasSavedSettings ? {
+      themeMode: payload.settings.themeMode,
+      colorTheme: payload.settings.colorTheme,
+    } : null;
     if (nextProg) {
       remoteAppliedAtRef.current = nextProg._savedAt || '';
-      const merged = progressForCourse(nextProg, activeCourseRef.current);
+      const merged = progressForCourse({ ...nextProg, ...cloudPreferences }, currentCourse);
       if (payload.user?.displayName && !merged.profile?.name) {
         merged.profile = { ...merged.profile, name: payload.user.displayName, headline: payload.user.headline || merged.profile.headline, bio: payload.user.bio || merged.profile.bio };
       }
+      if (cloudPreferences && (merged.themeMode !== nextProg.themeMode || merged.colorTheme !== nextProg.colorTheme)) {
+        await saveProgress(currentId, merged);
+        if (currentId === BUILT_IN_COURSE_ID) writeProgress(merged, { notify: false, savedAt: merged._savedAt });
+      }
       setProgress(merged);
     } else if (payload.switchedAccount) {
-      const fresh = progressForCourse(createInitialProgress(), activeCourseRef.current);
+      const fresh = progressForCourse(createInitialProgress(), currentCourse);
+      fresh.themeMode = cloudPreferences?.themeMode ?? progressRef.current.themeMode;
+      fresh.colorTheme = cloudPreferences?.colorTheme ?? progressRef.current.colorTheme;
       if (payload.user?.displayName) {
         fresh.profile = { ...fresh.profile, name: payload.user.displayName, headline: payload.user.headline || fresh.profile.headline, bio: payload.user.bio || fresh.profile.bio };
       }
       fresh._savedAt = new Date().toISOString();
       remoteAppliedAtRef.current = fresh._savedAt;
       setProgress(fresh);
-    } else if (payload.user?.displayName) {
-      setProgress((prev) => (!prev.profile?.name ? { ...prev, profile: { ...prev.profile, name: payload.user.displayName, headline: payload.user.headline || prev.profile.headline, bio: payload.user.bio || prev.profile.bio } } : prev));
+    } else if (payload.user?.displayName || cloudPreferences) {
+      setProgress((prev) => {
+        const profile = payload.user?.displayName && !prev.profile?.name
+          ? { ...prev.profile, name: payload.user.displayName, headline: payload.user.headline || prev.profile.headline, bio: payload.user.bio || prev.profile.bio }
+          : prev.profile;
+        if (profile === prev.profile && (!cloudPreferences || (cloudPreferences.themeMode === prev.themeMode && cloudPreferences.colorTheme === prev.colorTheme))) return prev;
+        return { ...prev, ...cloudPreferences, profile };
+      });
     }
     setLibraryRefresh((value) => value + 1);
-  }, []);
+  }, [loadCourseInApp]);
 
   useEffect(() => subscribeCloudState(setCloud), []);
 
@@ -314,16 +359,10 @@ export default function App() {
       const settings = await getSettings();
       const course = await getCourse(settings.activeCourseId) || await getCourse(BUILT_IN_COURSE_ID);
       if (!active || !course) return;
-      const count = activateCourseData(course);
-      applyBuiltInEdits(course);
-      LESSONS.splice(0, LESSONS.length, ...Array.from({ length: count }, (_, index) => index + 1));
-      refreshPinyinIndex();
       const saved = course.id === BUILT_IN_COURSE_ID ? readProgress().progress : await getProgress(course.id);
       if (!active) return;
+      loadCourseInApp(course);
       setProgress(progressForCourse(saved, course));
-      setActiveCourseId(course.id);
-      setActiveCourse(course);
-      setWordOverrides(Object.fromEntries(course.chapters.flatMap((chapter) => chapter.glossary?.entries || []).filter((entry) => entry.type === 'word').map((entry) => [entry.id, entry])));
       setWordEditorReady(true);
       setCourseReady(true);
     })().catch((error) => {
@@ -333,7 +372,7 @@ export default function App() {
       }
     });
     return () => { active = false; };
-  }, []);
+  }, [loadCourseInApp]);
 
   useEffect(() => subscribeProcessingJobs((id, snapshot) => {
     setProcessingJobs(getActiveProcessingJobs());
@@ -368,7 +407,9 @@ export default function App() {
   useEffect(() => {
     const goOnline = () => {
       setOnline(true);
-      syncAllWithCloud({ onCloudDataApplied: applyCloudData }).catch(() => {});
+      const options = { onCloudDataApplied: applyCloudData };
+      const refresh = getCloudState().serverAvailable ? syncAllWithCloud : initCloudSession;
+      refresh(options).catch(() => {});
     };
     const goOffline = () => setOnline(false);
     window.addEventListener('online', goOnline);
@@ -378,6 +419,21 @@ export default function App() {
       window.removeEventListener('offline', goOffline);
     };
   }, [applyCloudData]);
+
+  useEffect(() => {
+    const checkDate = () => {
+      const today = localDate();
+      setProgress((previous) => previous.todayDate === today && previous.pomodoroDate === today
+        ? previous
+        : rolloverDailyProgress({ ...previous }));
+    };
+    const timer = window.setInterval(checkDate, 60_000);
+    window.addEventListener('focus', checkDate);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', checkDate);
+    };
+  }, []);
 
   useEffect(() => {
     let previous = window.scrollY;
@@ -409,12 +465,15 @@ export default function App() {
       remoteAppliedAtRef.current = '';
       return undefined;
     }
+    let savedAt = new Date().toISOString();
     if (activeCourseId === BUILT_IN_COURSE_ID) {
       const result = writeProgress(progress);
       if (!result.ok) setWordEditorError(`Không lưu được tiến độ: ${result.error?.userMessage || 'lỗi không xác định'}`);
+      savedAt = result.savedAt || savedAt;
     }
-    queueProgressCloudSync(activeCourseId, progress);
-    const timer = setTimeout(() => saveProgress(activeCourseId, progress).catch((error) => setWordEditorError(`Không lưu được tiến độ: ${error.message}`)), 400);
+    const snapshot = { ...progress, _savedAt: savedAt };
+    queueProgressCloudSync(activeCourseId, snapshot);
+    const timer = setTimeout(() => saveProgress(activeCourseId, snapshot).catch((error) => setWordEditorError(`Không lưu được tiến độ: ${error.message}`)), 400);
     return () => clearTimeout(timer);
   }, [progress, activeCourseId, courseReady]);
 
@@ -424,18 +483,12 @@ export default function App() {
       const course = await getCourse(courseId);
       if (!course) throw new Error('Không tìm thấy khóa học.');
       const saved = course.id === BUILT_IN_COURSE_ID ? readProgress().progress : await getProgress(course.id);
-      const count = activateCourseData(course);
-      applyBuiltInEdits(course);
-      LESSONS.splice(0, LESSONS.length, ...Array.from({ length: count }, (_, index) => index + 1));
-      refreshPinyinIndex();
+      loadCourseInApp(course);
       setProgress(progressForCourse(saved, course));
-      setActiveCourseId(course.id);
-      setActiveCourse(course);
       setCurrentBai(1);
       setQuizSession(null);
       setGlossaryEntry(null);
       setEditingWord(null);
-      setWordOverrides(Object.fromEntries(course.chapters.flatMap((chapter) => chapter.glossary?.entries || []).filter((entry) => entry.type === 'word').map((entry) => [entry.id, entry])));
       setScreen(course.chapters.length ? 'home' : 'library');
       setLibraryRefresh((value) => value + 1);
       const settings = await getSettings();
@@ -840,10 +893,31 @@ export default function App() {
   const handleSignOut = async () => {
     try {
       await signOutAccount();
+      navigate('home');
       setToast({ icon: '✓', title: 'Đã đăng xuất', description: 'Tài khoản của bạn đã đăng xuất an toàn.' });
+      return true;
     } catch (cause) {
       setToast({ icon: '!', title: 'Chưa đăng xuất được', description: cause?.message || 'Vui lòng thử lại.' });
+      return false;
     }
+  };
+  const openHomeLesson = () => {
+    const available = (progress.unlockedBai || []).filter((bai) => LESSONS.includes(bai));
+    const lesson = available.find((bai) => !progress.baiProgress?.[bai]?.completed) || available.at(-1) || LESSONS[0];
+    if (lesson) {
+      setCurrentBai(lesson);
+      navigate('learn');
+    } else {
+      navigate('library');
+    }
+  };
+  const openHomeImport = () => {
+    if (!activeCourse || activeCourse.type === 'built-in') {
+      navigate('library');
+      return;
+    }
+    setTargetCourseId(activeCourse.id);
+    navigate('import-document');
   };
   const currentLessonContext = useMemo(() => {
     const g = GLOSSARY[currentBai];
@@ -878,6 +952,8 @@ export default function App() {
     content = <ProcessingScreen key={targetCourseId} courseId={targetCourseId} onBack={() => setScreen('library')} onDone={(id) => { setTargetCourseId(id); setLibraryRefresh((value) => value + 1); setScreen('review-generated'); }} onSettings={() => { setDashboardTab('settings'); setScreen('dashboard'); }} />;
   } else if (screen === 'review-generated') {
     content = <ReviewGeneratedScreen key={targetCourseId} courseId={targetCourseId} onBack={() => setScreen('library')} onRetry={() => setScreen('process-document')} onCommitted={(id) => { setLibraryRefresh((value) => value + 1); selectCourse(id); }} />;
+  } else if (lightHome) {
+    content = <HomeLightScreen user={cloud.authenticated ? cloud.user : null} isVip={isVip} progress={progress} onOpenAuth={openAuth} onOpenLesson={openHomeLesson} onOpenLessonNumber={(bai) => { setCurrentBai(bai); navigate('learn'); }} onNavigate={navigate} onImport={openHomeImport} onOpenVip={() => setVipModalOpen(true)} pomodoro={pomodoro} />;
   } else if (!LESSONS.length && screen !== 'dashboard') {
     content = <div className="rounded-md border border-border bg-bg-secondary p-8 text-center"><h1 className="font-serif text-xl font-semibold">{activeCourse?.name || 'Khóa học'} chưa có bài học</h1><p className="mt-2 text-sm text-text-secondary">Nhập tài liệu để bắt đầu tạo nội dung.</p><button onClick={() => { setTargetCourseId(activeCourseId); setScreen('import-document'); }} className="btn-primary mt-5">Nhập tài liệu</button></div>;
   } else if (screen === 'home') {
@@ -921,14 +997,18 @@ export default function App() {
         button.style.setProperty('--press-y', `${event.clientY - box.top}px`);
       }}
     >
-      <div id="dudu-app-shell">
+      <div id="dudu-app-shell" className={lightHome ? 'dudu-light-shell' : undefined}>
         <a href="#main-content" className="skip-link">Bỏ qua menu, đến nội dung chính</a>
         {!online && <div role="status" className="fixed inset-x-0 top-0 z-[120] bg-warning-subtle px-4 py-1.5 text-center text-xs font-semibold text-warning">Mất kết nối mạng — bài học đã tải vẫn dùng được, tính năng tạo nội dung bằng AI sẽ tạm chờ.</div>}
         <BackgroundLayer settings={progress.settings} customBackground={customBackground} effectiveTheme={effectiveTheme} />
-        <Sidebar screen={screen} progress={progress} onNavigate={navigate} mobileOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} cloud={cloud} onOpenAuth={openAuth} onSignOut={handleSignOut} isVip={isVip} effectiveTheme={effectiveTheme} onOpenVip={() => setVipModalOpen(true)} />
-        <div className="relative z-10 min-h-screen lg:pl-[238px]">
-          <Header progress={progress} effectiveTheme={effectiveTheme} onThemeChange={changeTheme} onSearch={() => setSearchOpen(true)} onNavigate={navigate} onMenu={() => setSidebarOpen(true)} onShortcuts={() => setShortcutsOpen(true)} hidden={headerHidden} focused={false} isVip={isVip} onOpenVip={() => setVipModalOpen(true)} cloud={cloud} onOpenAuth={openAuth} onSignOut={handleSignOut} />
-          <div className="mx-auto max-w-[1280px] xl:grid xl:min-h-[calc(100vh-4rem)] xl:grid-cols-[minmax(0,1fr)_316px] xl:gap-7 xl:px-8">
+        {lightHome
+          ? <LightDashboardSidebar onNavigate={navigate} mobileOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} user={cloud.authenticated ? cloud.user : null} isVip={isVip} onOpenVip={() => setVipModalOpen(true)} onSignOut={handleSignOut} onOpenAuth={openAuth} />
+          : <Sidebar screen={screen} progress={progress} onNavigate={navigate} mobileOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} cloud={cloud} onOpenAuth={openAuth} onSignOut={handleSignOut} isVip={isVip} effectiveTheme={effectiveTheme} onOpenVip={() => setVipModalOpen(true)} />}
+        <div className={`relative z-10 min-h-screen ${lightHome ? 'lg:pl-[236px]' : 'lg:pl-[238px]'}`}>
+          {lightHome
+            ? <LightDashboardHeader onThemeChange={changeTheme} onSearch={() => setSearchOpen(true)} onMenu={() => setSidebarOpen(true)} hidden={headerHidden} />
+            : <Header progress={progress} effectiveTheme={effectiveTheme} onThemeChange={changeTheme} onSearch={() => setSearchOpen(true)} onNavigate={navigate} onMenu={() => setSidebarOpen(true)} onShortcuts={() => setShortcutsOpen(true)} hidden={headerHidden} focused={false} isVip={isVip} onOpenVip={() => setVipModalOpen(true)} cloud={cloud} onOpenAuth={openAuth} onSignOut={handleSignOut} />}
+          <div className={lightHome ? 'mx-auto max-w-[1536px]' : 'mx-auto max-w-[1280px] xl:grid xl:min-h-[calc(100vh-4rem)] xl:grid-cols-[minmax(0,1fr)_316px] xl:gap-7 xl:px-8'}>
             <div className="min-w-0">
               {processingJobs.length > 0 && (
                 <div className="mx-auto max-w-[840px] px-4 pt-3 sm:px-6 lg:px-8 xl:max-w-none xl:px-0">
@@ -938,18 +1018,18 @@ export default function App() {
                   </div>
                 </div>
               )}
-              <main id="main-content" ref={mainRef} tabIndex={-1} key={screen} className={`mx-auto min-w-0 animate-fade-slide px-4 pt-6 focus:outline-none sm:px-6 lg:px-8 max-w-[840px] xl:max-w-none xl:px-0 ${screen === 'home' ? 'pb-6 xl:pb-12' : 'pb-24 lg:pb-12'}`}>
+              <main id="main-content" ref={mainRef} tabIndex={-1} key={screen} className={lightHome ? 'dudu-light-main focus:outline-none' : `mx-auto min-w-0 animate-fade-slide px-4 pt-6 focus:outline-none sm:px-6 lg:px-8 max-w-[840px] xl:max-w-none xl:px-0 ${screen === 'home' ? 'pb-6 xl:pb-12' : 'pb-24 lg:pb-12'}`}>
                 <Suspense fallback={<div aria-label="Đang tải màn hình" className="space-y-3"><div className="h-24 animate-pulse rounded-2xl bg-bg-tertiary" /><div className="h-48 animate-pulse rounded-2xl bg-bg-tertiary" /></div>}>
                   {content}
                 </Suspense>
               </main>
             </div>
-            <RightPanel progress={progress} onNavigate={navigate} pomodoro={pomodoro} showStackedBelowXl={screen === 'home'} isVip={isVip} effectiveTheme={effectiveTheme} />
+            {!lightHome && <RightPanel progress={progress} onNavigate={navigate} pomodoro={pomodoro} showStackedBelowXl={screen === 'home'} isVip={isVip} effectiveTheme={effectiveTheme} />}
           </div>
         </div>
         <BottomNav screen={screen} onNavigate={navigate} isVip={isVip} effectiveTheme={effectiveTheme} />
         <PlaylistFloatingPlayer playlist={playlist} onClose={() => setPlaylist(null)} />
-        <PomodoroDock pomodoro={pomodoro} sessionsToday={progress.pomodoroSessions} />
+        {!lightHome && <PomodoroDock pomodoro={pomodoro} sessionsToday={progress.pomodoroSessions} />}
       </div>
 
       <GlossaryModal entry={shownGlossaryEntry} onClose={() => setGlossaryEntry(null)} onOpenEntry={setGlossaryEntry} bookmarks={progress.bookmarks} onToggleBookmark={toggleBookmark} notes={progress.notes} onSaveNote={saveNote} onCharacter={openCharacter} onEditWord={wordEditorReady ? setEditingWord : null} />
@@ -959,7 +1039,13 @@ export default function App() {
       <AchievementToast badge={toast} onClose={() => setToast(null)} />
       <GlobalCourseSearch isOpen={searchOpen} onClose={() => setSearchOpen(false)} onSelect={selectSearchResult} onCommand={runPaletteCommand} activeCourseId={activeCourseId} />
       <KeyboardShortcutsModal isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      <AuthModal isOpen={authModal.open} initialMode={authModal.mode} onClose={() => setAuthModal((prev) => ({ ...prev, open: false }))} onAuthenticated={(info) => { applyCloudData(info); if (info?.user) setToast({ icon: '✓', title: info.justSignedUp ? 'Đã tạo tài khoản' : 'Đã đăng nhập', description: `Chào mừng ${info.user.displayName || info.user.username} — dữ liệu đã được đồng bộ.` }); }} />
+      <AuthModal isOpen={authModal.open} initialMode={authModal.mode} onClose={() => setAuthModal((prev) => ({ ...prev, open: false }))} onAuthenticated={async (info) => {
+        await applyCloudData(info);
+        if (info?.justSignedUp || info?.justSignedIn) {
+          const synced = getCloudState().syncState === 'synced';
+          setToast({ icon: '✓', title: info.justSignedUp ? 'Đã tạo tài khoản' : 'Đã đăng nhập', description: synced ? 'Dữ liệu đã được đồng bộ.' : 'Có thể thử đồng bộ lại trong Hồ sơ.' });
+        }
+      }} />
       <DuDuVipModal isOpen={vipModalOpen} isVip={isVip} onClose={() => setVipModalOpen(false)} onSetVip={setVipMode} />
     </div>
   );

@@ -3,7 +3,7 @@
  *   npm run build && node scripts/test-fullstack-e2e.mjs
  */
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import puppeteer from 'puppeteer';
@@ -34,40 +34,77 @@ const clickButton = async (page, text) => {
   }, text);
 };
 
+const prepareLightDashboard = async (page) => {
+  await page.evaluateOnNewDocument(() => {
+    if (!localStorage.getItem('dudu-progress-v1')) {
+      localStorage.setItem('dudu-progress-v1', JSON.stringify({ themeMode: 'light' }));
+    }
+    localStorage.setItem('dudu-vip-preview', 'true');
+    const fetchNormally = window.fetch.bind(window);
+    window.fetch = (resource, options) => {
+      if (String(resource) === window.duduTestBlockedPath && options?.method !== 'GET') {
+        return Promise.reject(new TypeError('Simulated offline request'));
+      }
+      if (String(resource).startsWith('https://api.open-meteo.com/v1/forecast?')) {
+        return Promise.resolve(new Response(JSON.stringify([]), { headers: { 'Content-Type': 'application/json' } }));
+      }
+      return fetchNormally(resource, options);
+    };
+  });
+};
+
 try {
   browser = await puppeteer.launch({ headless: true });
+  await mkdir('test-artifacts', { recursive: true });
 
   // =========================================================================
   // Thiết bị 1: Đăng ký tài khoản, làm quiz, tải khóa cộng đồng, xem xếp hạng
   // =========================================================================
   const ctx1 = await browser.createBrowserContext();
   const page1 = await ctx1.newPage();
+  await prepareLightDashboard(page1);
   const errors1 = [];
   page1.on('pageerror', (e) => errors1.push(`pageerror: ${e.message}`));
   page1.on('console', (m) => { if (m.type() === 'error') errors1.push(`console: ${m.text()}`); });
 
   await page1.setViewport({ width: 1440, height: 900 });
   await page1.goto(baseUrl, { waitUntil: 'networkidle0' });
-  await page1.waitForFunction(() => document.querySelector('main')?.textContent.includes('Tiếp tục học'));
-
-  // Mở modal đăng nhập/đăng ký từ Sidebar
-  await page1.waitForFunction(() => [...document.querySelectorAll('aside button')].some((b) => b.textContent.includes('Đăng nhập')));
-  await page1.evaluate(() => [...document.querySelectorAll('aside button')].find((b) => b.textContent.includes('Đăng nhập'))?.click());
+  await page1.waitForSelector('.dudu-light-hero');
+  await clickButton(page1, 'Đăng nhập');
   await page1.waitForSelector('[role="dialog"][aria-labelledby="auth-modal-title"]');
 
   // Chuyển sang tab Tạo tài khoản
-  await clickButton(page1, 'Tạo tài khoản');
+  await clickButton(page1, 'Đăng ký mới');
   await page1.waitForSelector('input[name="username"]');
   await page1.type('input[name="username"]', 'minhthu99');
   await page1.type('input[name="displayName"]', 'Minh Thư');
   await page1.type('input[name="email"]', 'minhthu@dudu.vn');
   await page1.type('input[name="password"]', 'secret123');
   await page1.type('input[name="confirmPassword"]', 'secret123');
-  await clickButton(page1, 'Tạo tài khoản và đồng bộ');
+  await page1.click('[aria-labelledby="auth-modal-title"] button[type="submit"]');
 
   // Đợi đóng modal và sidebar hiện tên người dùng
   await page1.waitForFunction(() => !document.querySelector('[role="dialog"][aria-labelledby="auth-modal-title"]'));
   await page1.waitForFunction(() => document.querySelector('aside')?.textContent.includes('Minh Thư'));
+  await page1.waitForSelector('.dudu-light-goal');
+  await page1.evaluate(() => document.querySelector('button[aria-label="Đóng thông báo"]')?.click());
+  await page1.waitForFunction(() => [...document.querySelectorAll('.dudu-light-shell img')].every((image) => image.naturalWidth > 0));
+  const dashboard = await page1.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth > innerWidth,
+    brokenImages: [...document.querySelectorAll('.dudu-light-shell img')].filter((image) => !image.complete || image.naturalWidth === 0).length,
+  }));
+  assert.deepEqual(dashboard, { overflow: false, brokenImages: 0 });
+  await page1.screenshot({ path: 'test-artifacts/dashboard-signed-in-1440.png' });
+  await page1.click('button[aria-label="Tài khoản"]');
+  await page1.waitForSelector('.dudu-light-account-panel');
+  await page1.waitForFunction(() => [...document.querySelectorAll('.dudu-light-account-panel img')].every((image) => image.naturalWidth > 0));
+  await page1.screenshot({ path: 'test-artifacts/dashboard-account-menu-1440.png' });
+  await page1.keyboard.press('Escape');
+  await page1.waitForSelector('.dudu-light-account-panel', { hidden: true });
+  await page1.setViewport({ width: 375, height: 812 });
+  assert.equal(await page1.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  await page1.screenshot({ path: 'test-artifacts/dashboard-signed-in-375.png', fullPage: true });
+  await page1.setViewport({ width: 1440, height: 900 });
 
   // Làm 1 câu quiz để kiếm XP (và kích hoạt đồng bộ tiến độ lên SQLite)
   await clickButton(page1, 'Quiz');
@@ -78,12 +115,32 @@ try {
     opt?.click();
   });
   await page1.waitForFunction(() => document.querySelector('main')?.textContent.includes('Chính xác!') || document.querySelector('main')?.textContent.includes('Chưa đúng'));
+  const waitForCloudAnswers = (count) => page1.waitForFunction(async (expected) => {
+    const result = await (await fetch('/api/progress/hanngu-tap2')).json();
+    return result.progress?.todayCount === expected;
+  }, { polling: 275, timeout: 10000 }, count);
+  await waitForCloudAnswers(1);
+  await clickButton(page1, 'Tiếp');
+  await page1.waitForFunction(() => document.querySelector('main [role="progressbar"]')?.getAttribute('aria-label').startsWith('Tiến độ câu 2 '));
+  await page1.keyboard.press('1');
+  await waitForCloudAnswers(2);
   await page1.click('button[aria-label="Thoát quiz"]');
-
-  // Chờ đồng bộ debounced (1.2s) ghi vào SQLite thật trên server
-  await new Promise((r) => setTimeout(r, 2000));
   const dbProg = app.db.prepare("SELECT xp FROM user_progress WHERE course_id = 'hanngu-tap2'").get();
   assert.ok(dbProg && dbProg.xp >= 10, `Tiến độ XP phải được đồng bộ lên SQLite, nhận: ${JSON.stringify(dbProg)}`);
+  await page1.waitForFunction(() => document.querySelector('.dudu-light-goal')?.textContent.includes('2/20 câu'));
+
+  // A failed preference update must replay after reconnect.
+  await page1.evaluate(() => { window.duduTestBlockedPath = '/api/settings'; });
+  await page1.click('button[aria-label="Chuyển sang giao diện Tối"]');
+  await page1.waitForFunction(() => JSON.parse(localStorage.getItem('dudu-cloud-pending-v1'))?.settingsPatch?.themeMode === 'dark');
+  await page1.evaluate(() => {
+    window.duduTestBlockedPath = null;
+    window.dispatchEvent(new Event('online'));
+  });
+  await page1.waitForFunction(async () => (await (await fetch('/api/settings')).json()).settings?.themeMode === 'dark');
+  await page1.click('button[aria-label="Chuyển sang giao diện Sáng"]');
+  await page1.waitForSelector('.dudu-light-goal');
+  await page1.waitForFunction(async () => (await (await fetch('/api/settings')).json()).settings?.themeMode === 'light');
 
   // Mở màn Cộng đồng -> kiểm tra khóa học mẫu -> nhân bản vào thư viện
   await clickButton(page1, 'Cộng đồng');
@@ -101,6 +158,8 @@ try {
   await page1.waitForFunction(() => document.querySelector('main')?.textContent.includes('#1'));
 
   // Mở màn Gia sư AI -> kiểm tra giao diện sạch không lỗi
+  await clickButton(page1, 'Lộ trình');
+  await page1.waitForSelector('.dudu-light-goal');
   await clickButton(page1, 'Gia sư AI');
   await page1.waitForFunction(() => document.querySelector('main')?.textContent.includes('Trò chuyện cùng Trúc'));
 
@@ -112,14 +171,15 @@ try {
   // =========================================================================
   const ctx2 = await browser.createBrowserContext();
   const page2 = await ctx2.newPage();
+  await prepareLightDashboard(page2);
   const errors2 = [];
   page2.on('pageerror', (e) => errors2.push(`pageerror: ${e.message}`));
   page2.on('console', (m) => { if (m.type() === 'error') errors2.push(`console: ${m.text()}`); });
 
   await page2.setViewport({ width: 1440, height: 900 });
   await page2.goto(baseUrl, { waitUntil: 'networkidle0' });
-  await page2.waitForFunction(() => [...document.querySelectorAll('aside button')].some((b) => b.textContent.includes('Đăng nhập')));
-  await page2.evaluate(() => [...document.querySelectorAll('aside button')].find((b) => b.textContent.includes('Đăng nhập'))?.click());
+  await page2.waitForSelector('.dudu-light-hero');
+  await clickButton(page2, 'Đăng nhập');
   await page2.waitForSelector('input[name="identifier"]');
   await page2.type('input[name="identifier"]', 'minhthu99');
   await page2.type('input[name="password"]', 'secret123');
@@ -130,11 +190,7 @@ try {
 
   // Kiểm tra tên + XP từ Thiết bị 1 tự động khôi phục trên Thiết bị 2
   await page2.waitForFunction(() => document.querySelector('aside')?.textContent.includes('Minh Thư'));
-  await page2.waitForFunction(
-    (expectedXp) => document.querySelector('header')?.textContent.includes(`${expectedXp} XP`),
-    { timeout: 10000 },
-    dbProg.xp,
-  );
+  await page2.waitForFunction(() => document.querySelector('.dudu-light-goal')?.textContent.includes('2/20 câu'), { timeout: 10000 });
 
   // Kiểm tra khóa học cộng đồng đã tải ở Thiết bị 1 tự động xuất hiện trong Thư viện Thiết bị 2!
   await clickButton(page2, 'Thư viện');
@@ -147,20 +203,27 @@ try {
   await page2.waitForFunction(() => document.querySelector('main')?.textContent.includes('Tổng hợp toàn tài khoản'), { timeout: 10000 });
 
   // Kiểm tra cô lập máy dùng chung: đăng xuất tài khoản 1 rồi đăng ký tài khoản 2 trên CÙNG trình duyệt!
-  await clickButton(page2, 'Cài đặt');
-  await page2.waitForFunction(() => [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === 'Đăng xuất'));
+  await clickButton(page2, 'Lộ trình');
+  await page2.waitForSelector('.dudu-light-goal');
+  await page2.click('button[aria-label="Tài khoản"]');
+  await page2.evaluate(() => { window.duduTestBlockedPath = '/api/auth/logout'; });
   await clickButton(page2, 'Đăng xuất');
-  await page2.waitForFunction(() => [...document.querySelectorAll('aside button')].some((b) => b.textContent.includes('Đăng nhập')));
+  await page2.waitForFunction(() => document.body.textContent.includes('Chưa đăng xuất được'));
+  assert.ok(await page2.$('.dudu-light-goal'), 'Phiên phải giữ nguyên nếu máy chủ chưa xác nhận đăng xuất');
+  await page2.evaluate(() => { window.duduTestBlockedPath = null; });
+  await page2.waitForSelector('.dudu-light-logout:not([disabled])');
+  await clickButton(page2, 'Đăng xuất');
+  await page2.waitForFunction(() => document.querySelector('main')?.textContent.includes('Học tiếng Trung cùng DuDu'));
 
-  await page2.evaluate(() => [...document.querySelectorAll('aside button')].find((b) => b.textContent.includes('Đăng nhập'))?.click());
+  await clickButton(page2, 'Đăng nhập');
   await page2.waitForSelector('[role="dialog"][aria-labelledby="auth-modal-title"]');
-  await clickButton(page2, 'Tạo tài khoản');
+  await clickButton(page2, 'Đăng ký mới');
   await page2.waitForSelector('input[name="username"]');
   await page2.type('input[name="username"]', 'an_le_new');
   await page2.type('input[name="displayName"]', 'An Lê');
   await page2.type('input[name="password"]', 'secret123');
   await page2.type('input[name="confirmPassword"]', 'secret123');
-  await clickButton(page2, 'Tạo tài khoản và đồng bộ');
+  await page2.click('[aria-labelledby="auth-modal-title"] button[type="submit"]');
   await page2.waitForFunction(() => document.querySelector('aside')?.textContent.includes('An Lê'));
   await new Promise((r) => setTimeout(r, 800));
 

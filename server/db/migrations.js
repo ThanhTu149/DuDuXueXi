@@ -174,4 +174,26 @@ export const MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS idx_recovery_user ON user_recovery_codes(user_id, used_at);
     `,
   },
+  {
+    version: 5,
+    name: 'ai_daily_usage_text_user_id_and_event_indexes',
+    sql: `
+      -- users.id là TEXT ('user-<uuid>'): đồng bộ kiểu cột khóa ngoại cho đúng schema.
+      CREATE TABLE ai_daily_usage_v5 (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        usage_date TEXT NOT NULL,
+        request_count INTEGER NOT NULL DEFAULT 0,
+        char_count INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, usage_date)
+      );
+      INSERT INTO ai_daily_usage_v5 (user_id, usage_date, request_count, char_count, updated_at)
+        SELECT CAST(user_id AS TEXT), usage_date, request_count, char_count, updated_at FROM ai_daily_usage;
+      DROP TABLE ai_daily_usage;
+      ALTER TABLE ai_daily_usage_v5 RENAME TO ai_daily_usage;
+
+      -- Phục vụ chống gửi trùng câu trả lời và trần XP sự kiện theo ngày.
+      CREATE INDEX IF NOT EXISTS idx_events_user_question ON study_events(user_id, course_id, question_id, created_at DESC);
+    `,
+  },
 ];

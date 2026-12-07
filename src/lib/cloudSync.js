@@ -38,6 +38,39 @@ function isPlainObject(v) {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 }
 
+/**
+ * Giữ chuỗi ngày / số câu hôm nay theo bản có ngày học gần nhất (giống máy chủ).
+ * Lấy max mù quáng sẽ làm chuỗi đã reset hồi sinh, còn lấy theo `_savedAt` có thể đánh mất chuỗi.
+ */
+export function mergeDailyState(merged, older, newer) {
+  const oDate = String(older.lastStudyDate || '');
+  const nDate = String(newer.lastStudyDate || '');
+  if (oDate || nDate) {
+    const source = oDate > nDate ? older : newer;
+    merged.lastStudyDate = source.lastStudyDate;
+    merged.streak = oDate === nDate
+      ? Math.max(Number(older.streak) || 0, Number(newer.streak) || 0)
+      : Number(source.streak) || 0;
+    if (source.streakFreezes !== undefined) merged.streakFreezes = source.streakFreezes;
+    if (source.lastFrozenDate !== undefined) merged.lastFrozenDate = source.lastFrozenDate;
+  } else {
+    merged.streak = Math.max(Number(older.streak) || 0, Number(newer.streak) || 0);
+  }
+  for (const [dateKey, countKey] of [['todayDate', 'todayCount'], ['pomodoroDate', 'pomodoroSessions']]) {
+    const oDay = String(older[dateKey] || '');
+    const nDay = String(newer[dateKey] || '');
+    if (!oDay && !nDay) continue;
+    if (oDay === nDay) {
+      merged[countKey] = Math.max(Number(older[countKey]) || 0, Number(newer[countKey]) || 0);
+    } else {
+      const source = oDay > nDay ? older : newer;
+      merged[dateKey] = source[dateKey];
+      merged[countKey] = Number(source[countKey]) || 0;
+    }
+  }
+  return merged;
+}
+
 /** Kiểm tra tiến độ cục bộ có phải trạng thái trắng mới mở trình duyệt chưa học gì không. */
 export function isPristineProgress(prog) {
   if (!isPlainObject(prog)) return true;
@@ -91,7 +124,7 @@ export function mergeLocalAndCloudProgress(localProg, cloudProg) {
   // Giữ chỉ số tích luỹ cao hơn
   merged.xp = Math.max(Number(older.xp) || 0, Number(newer.xp) || 0);
   merged.bossWins = Math.max(Number(older.bossWins) || 0, Number(newer.bossWins) || 0);
-  merged.streak = Math.max(Number(older.streak) || 0, Number(newer.streak) || 0);
+  mergeDailyState(merged, older, newer);
 
   const oAcc = older.accuracy || { correct: 0, total: 0 };
   const nAcc = newer.accuracy || { correct: 0, total: 0 };
@@ -127,12 +160,14 @@ export function mergeLocalAndCloudProgress(localProg, cloudProg) {
     const n = newer.baiProgress?.[key] || {};
     const attemptedIds = [...new Set([...(Array.isArray(o.attemptedIds) ? o.attemptedIds : []), ...(Array.isArray(n.attemptedIds) ? n.attemptedIds : [])])];
     const correctIds = [...new Set([...(Array.isArray(o.correctIds) ? o.correctIds : []), ...(Array.isArray(n.correctIds) ? n.correctIds : [])])];
+    const firstAttemptCorrectIds = [...new Set([...(Array.isArray(o.firstAttemptCorrectIds) ? o.firstAttemptCorrectIds : []), ...(Array.isArray(n.firstAttemptCorrectIds) ? n.firstAttemptCorrectIds : [])])];
     bp[key] = {
       ...o,
       ...n,
       completed: Boolean(o.completed || n.completed),
       attemptedIds,
       correctIds,
+      firstAttemptCorrectIds,
       quizDone: Math.max(Number(o.quizDone) || 0, Number(n.quizDone) || 0, attemptedIds.length),
       quizCorrect: Math.max(Number(o.quizCorrect) || 0, Number(n.quizCorrect) || 0, correctIds.length),
     };
@@ -150,7 +185,7 @@ export function mergeLocalAndCloudProgress(localProg, cloudProg) {
     if (!prev || String(entry?.lastReview || '') >= String(prev?.lastReview || '')) srs[id] = entry;
   }
   merged.srs = srs;
-  merged._savedAt = new Date(Math.max(localAt, cloudAt, Date.now())).toISOString();
+  merged._savedAt = new Date(Math.max(localAt, cloudAt) || Date.now()).toISOString();
   return merged;
 }
 import {
@@ -187,25 +222,102 @@ const state = {
 
 const listeners = new Set();
 const progressTimers = new Map();
+/** Snapshot tiến độ đang chờ debounce — để đăng xuất có thể đẩy nốt trước khi huỷ phiên. */
+const pendingProgress = new Map();
+const SIGN_OUT_FLUSH_TIMEOUT_MS = 4000;
 let syncInFlight = null;
+let settingsInFlight = null;
+let confirmedOwner = null;
+let signingOut = false;
+let authRevision = 0;
+
+function emptyPendingQueue() {
+  return { progressIds: [], courseIds: [], deletedCourseIds: [], settingsDirty: false, settingsPatch: {} };
+}
 
 function readPendingQueue() {
   const raw = readLocalJson(PENDING_QUEUE_KEY, null);
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { progressIds: [], courseIds: [], deletedCourseIds: [], settingsDirty: false };
+    return emptyPendingQueue();
   }
   return {
     progressIds: Array.isArray(raw.progressIds) ? [...new Set(raw.progressIds)] : [],
     courseIds: Array.isArray(raw.courseIds) ? [...new Set(raw.courseIds)] : [],
     deletedCourseIds: Array.isArray(raw.deletedCourseIds) ? [...new Set(raw.deletedCourseIds)] : [],
     settingsDirty: Boolean(raw.settingsDirty),
+    settingsPatch: isPlainObject(raw.settingsPatch) ? raw.settingsPatch : {},
+    workRevision: raw.workRevision,
   };
+}
+
+function isSettingsPending(queue) {
+  return queue.settingsDirty || Object.keys(queue.settingsPatch).length > 0;
+}
+
+function pendingCountFor(queue) {
+  return queue.progressIds.length + queue.courseIds.length + queue.deletedCourseIds.length + Number(isSettingsPending(queue));
 }
 
 function writePendingQueue(queue) {
   writeLocalJsonSafe(PENDING_QUEUE_KEY, queue);
-  const count = queue.progressIds.length + queue.courseIds.length + queue.deletedCourseIds.length + (queue.settingsDirty ? 1 : 0);
-  setState({ pendingCount: count });
+  setState({ pendingCount: pendingCountFor(queue) });
+}
+
+function markPending(id, type) {
+  const queue = readPendingQueue();
+  queue[type] = [...new Set([...queue[type], id])];
+  if (type === 'deletedCourseIds') {
+    queue.courseIds = queue.courseIds.filter((courseId) => courseId !== id);
+    queue.progressIds = queue.progressIds.filter((courseId) => courseId !== id);
+  }
+  queue.workRevision = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
+  writePendingQueue(queue);
+  return queue.workRevision;
+}
+
+function canWriteCloud() {
+  return !signingOut && state.authenticated && state.serverAvailable && Boolean(confirmedOwner && confirmedOwner === state.user?.id);
+}
+
+async function flushPendingSettings() {
+  if (settingsInFlight) return settingsInFlight;
+  const owner = confirmedOwner;
+  settingsInFlight = (async () => {
+    let latestSettings;
+    while (canWriteCloud() && confirmedOwner === owner) {
+      const queued = readPendingQueue();
+      if (!isSettingsPending(queued)) break;
+      let patch = queued.settingsPatch;
+      if (queued.settingsDirty) {
+        // Queues saved by older builds contain only a flag. Recover the persisted values.
+        const local = await getSettings();
+        const progress = readProgress().progress;
+        if (!canWriteCloud() || confirmedOwner !== owner) break;
+        patch = {
+          activeCourseId: local.activeCourseId,
+          recentCourseIds: local.recentCourseIds,
+          geminiModel: local.geminiModel,
+          themeMode: progress?.themeMode,
+          colorTheme: progress?.colorTheme,
+          ...patch,
+        };
+      }
+      latestSettings = (await pushCloudSettings(patch, owner)).settings;
+      if (!canWriteCloud() || confirmedOwner !== owner) break;
+      const current = readPendingQueue();
+      for (const [field, value] of Object.entries(queued.settingsPatch)) {
+        if (JSON.stringify(current.settingsPatch[field]) === JSON.stringify(value)) delete current.settingsPatch[field];
+      }
+      current.settingsDirty = false;
+      writePendingQueue(current);
+    }
+    return latestSettings;
+  })();
+  try {
+    return await settingsInFlight;
+  } finally {
+    settingsInFlight = null;
+  }
 }
 
 function emit() {
@@ -241,9 +353,11 @@ export function refreshServerInfo(patch) {
 
 /** Khởi tạo trạng thái kết nối backend khi mở app. */
 export async function initCloudSession({ onCloudDataApplied } = {}) {
+  const revision = authRevision;
   const probe = await probeSession();
+  if (revision !== authRevision || signingOut) return getCloudState();
   const pending = readPendingQueue();
-  const pendingCount = pending.progressIds.length + pending.courseIds.length + pending.deletedCourseIds.length + (pending.settingsDirty ? 1 : 0);
+  const pendingCount = pendingCountFor(pending);
 
   setState({
     initialized: true,
@@ -266,7 +380,7 @@ export async function initCloudSession({ onCloudDataApplied } = {}) {
  * Đồng bộ 2 chiều đầy đủ (bootstrap + gộp dữ liệu cục bộ/đám mây + đẩy hàng đợi).
  */
 export async function syncAllWithCloud({ onCloudDataApplied } = {}) {
-  if (!state.authenticated || !state.serverAvailable) return null;
+  if (signingOut || !state.authenticated || !state.serverAvailable) return null;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     setState({ syncState: 'offline' });
     return null;
@@ -276,45 +390,49 @@ export async function syncAllWithCloud({ onCloudDataApplied } = {}) {
   syncInFlight = (async () => {
     setState({ syncState: 'syncing', lastError: '' });
     try {
-      // 1. Xử lý các khóa học đã xóa lúc offline trước khi kéo danh sách từ server
-      const pending = readPendingQueue();
-      for (const deletedId of [...pending.deletedCourseIds]) {
-        try {
-          await deleteCloudCourse(deletedId);
-        } catch (error) {
-          if (error?.status !== 404) throw error;
-        }
-        pending.deletedCourseIds = pending.deletedCourseIds.filter((id) => id !== deletedId);
+      // Resolve the server-side account before replaying any locally queued writes.
+      const boot = await fetchSyncBootstrap();
+      if (signingOut) return null;
+      if (!boot.user?.id || boot.user.id !== state.user?.id) {
+        throw new Error('Phiên tài khoản đã thay đổi. Hãy tải lại trang để tiếp tục đồng bộ.');
       }
 
-      // 2. Lấy toàn bộ dữ liệu từ server
-      const boot = await fetchSyncBootstrap();
-
-      // 2b. Cô lập máy dùng chung: nếu trình duyệt vừa dùng bởi TÀI KHOẢN KHÁC,
-      // không bao giờ gộp tiến độ / khóa học riêng của tài khoản cũ sang tài khoản mới!
       const previousOwnerId = readLocalValue(CLOUD_OWNER_KEY, null);
-      const switchedAccount = Boolean(previousOwnerId && boot.user?.id && previousOwnerId !== boot.user.id);
+      const switchedAccount = Boolean(previousOwnerId && previousOwnerId !== boot.user.id);
       if (switchedAccount) {
         for (const timer of progressTimers.values()) clearTimeout(timer);
         progressTimers.clear();
+        pendingProgress.clear();
         const oldLocalCourses = await getAllCourses();
         for (const item of oldLocalCourses) {
           if (item.id !== BUILT_IN_COURSE_ID && item.type !== 'built-in') {
-            await deleteCourse(item.id).catch(() => {});
+            await deleteCourse(item.id);
           }
         }
         clearProgress();
-        await clearAllProgress().catch(() => {});
-        await saveSettings({ geminiApiKey: null, activeCourseId: BUILT_IN_COURSE_ID, recentCourseIds: [] }).catch(() => {});
-        pending.progressIds = [];
-        pending.courseIds = [];
-        pending.deletedCourseIds = [];
-        pending.settingsDirty = false;
-        writePendingQueue({ progressIds: [], courseIds: [], deletedCourseIds: [], settingsDirty: false });
+        await clearAllProgress();
+        await saveSettings({ geminiApiKey: null, activeCourseId: BUILT_IN_COURSE_ID, recentCourseIds: [] });
+        writePendingQueue(emptyPendingQueue());
       }
-      if (boot.user?.id) {
-        writeLocalValueSafe(CLOUD_OWNER_KEY, boot.user.id);
+      if (signingOut) return null;
+      writeLocalValueSafe(CLOUD_OWNER_KEY, boot.user.id);
+      confirmedOwner = boot.user.id;
+
+      const pending = readPendingQueue();
+      const deletedIds = new Set(pending.deletedCourseIds);
+      for (const deletedId of deletedIds) {
+        if (signingOut) return null;
+        try {
+          await deleteCloudCourse(deletedId, boot.user.id);
+        } catch (error) {
+          if (error?.status !== 404) throw error;
+        }
       }
+      // Bootstrap predates the deletes. Do not pull a deleted course back into IndexedDB.
+      boot.courses = (boot.courses || []).filter((course) => !deletedIds.has(course.id));
+      boot.progressByCourse = Object.fromEntries(
+        Object.entries(boot.progressByCourse || {}).filter(([id]) => !deletedIds.has(id)),
+      );
 
       const cloudCourseMap = new Map((boot.courses || []).map((course) => [course.id, course]));
 
@@ -323,6 +441,7 @@ export async function syncAllWithCloud({ onCloudDataApplied } = {}) {
       const localMap = new Map(localSummaries.map((c) => [c.id, c]));
 
       for (const cloudCourse of boot.courses || []) {
+        if (signingOut) return null;
         const localSummary = localMap.get(cloudCourse.id);
         const cloudUpdated = Date.parse(cloudCourse.updatedAt || '') || 0;
         const localUpdated = Date.parse(localSummary?.updatedAt || '') || 0;
@@ -336,17 +455,19 @@ export async function syncAllWithCloud({ onCloudDataApplied } = {}) {
 
       // 4. Đẩy các khóa học tự tạo cục bộ chưa có trên server (hoặc mới hơn) lên server
       for (const localSummary of localSummaries) {
+        if (signingOut) return null;
         if (localSummary.id === BUILT_IN_COURSE_ID || localSummary.type === 'built-in') continue;
+        if (deletedIds.has(localSummary.id)) continue;
         const cloudCourse = cloudCourseMap.get(localSummary.id);
         const cloudUpdated = Date.parse(cloudCourse?.updatedAt || '') || 0;
         const localUpdated = Date.parse(localSummary.updatedAt || '') || 0;
         if (!cloudCourse || localUpdated > cloudUpdated || pending.courseIds.includes(localSummary.id)) {
           const fullLocal = await getCourse(localSummary.id);
           if (fullLocal) {
-            await pushCloudCourse(fullLocal);
+            await pushCloudCourse(fullLocal, boot.user.id);
             if (fullLocal.rawDocumentId) {
               const rawDoc = await getRawDocument(fullLocal.rawDocumentId);
-              if (rawDoc) await pushCloudRawDocument(fullLocal.id, rawDoc).catch(() => {});
+              if (rawDoc) await pushCloudRawDocument(fullLocal.id, rawDoc, boot.user.id);
             }
           }
         }
@@ -362,6 +483,8 @@ export async function syncAllWithCloud({ onCloudDataApplied } = {}) {
 
       const appliedProgressMap = {};
       for (const courseId of allCourseIds) {
+        if (signingOut) return null;
+        if (deletedIds.has(courseId)) continue;
         const cloudProg = boot.progressByCourse?.[courseId] || null;
         const localProg = switchedAccount
           ? null
@@ -394,7 +517,7 @@ export async function syncAllWithCloud({ onCloudDataApplied } = {}) {
 
         // Lưu bản đã gộp xuống thiết bị
         if (courseId === BUILT_IN_COURSE_ID) {
-          writeProgress(merged, { notify: false });
+          writeProgress(merged, { notify: false, savedAt: merged._savedAt });
         }
         await saveProgress(courseId, merged);
         appliedProgressMap[courseId] = merged;
@@ -408,11 +531,13 @@ export async function syncAllWithCloud({ onCloudDataApplied } = {}) {
           || (!localIsPristine && (localXp > cloudXp || localAt > cloudAt))
           || pending.progressIds.includes(courseId);
         if (shouldPush) {
-          await pushCloudProgress(courseId, merged);
+          await pushCloudProgress(courseId, merged, { expectedUserId: boot.user.id });
         }
       }
 
-      // 6. Đồng bộ cài đặt model/theme
+      // 6. Replay changes made offline before applying server settings.
+      boot.settings = await flushPendingSettings() || boot.settings;
+      if (signingOut) return null;
       const localSettings = await getSettings();
       if (boot.settings) {
         const nextLocalSettings = {};
@@ -424,8 +549,14 @@ export async function syncAllWithCloud({ onCloudDataApplied } = {}) {
         }
       }
 
-      // Xoá hàng đợi đã hoàn tất
-      writePendingQueue({ progressIds: [], courseIds: [], deletedCourseIds: [], settingsDirty: false });
+      const currentPending = readPendingQueue();
+      if (currentPending.workRevision === pending.workRevision) {
+        currentPending.progressIds = [];
+        currentPending.courseIds = [];
+        currentPending.deletedCourseIds = [];
+        writePendingQueue(currentPending);
+      }
+      if (signingOut) return null;
 
       const syncedAt = new Date().toISOString();
       setState({
@@ -443,7 +574,7 @@ export async function syncAllWithCloud({ onCloudDataApplied } = {}) {
         lastError: '',
       });
 
-      onCloudDataApplied?.({
+      await onCloudDataApplied?.({
         user: boot.user,
         settings: boot.settings,
         progressByCourse: appliedProgressMap,
@@ -453,6 +584,7 @@ export async function syncAllWithCloud({ onCloudDataApplied } = {}) {
 
       return boot;
     } catch (error) {
+      if (signingOut) return null;
       const offline = error?.code === 'network' || (typeof navigator !== 'undefined' && navigator.onLine === false);
       setState({
         syncState: offline ? 'offline' : 'error',
@@ -469,7 +601,9 @@ export async function syncAllWithCloud({ onCloudDataApplied } = {}) {
 
 export async function signInWithPassword(credentials, { onCloudDataApplied } = {}) {
   const res = await loginAccount(credentials);
+  authRevision += 1;
   setState({
+    initialized: true,
     serverAvailable: true,
     authenticated: true,
     user: res.user,
@@ -482,7 +616,9 @@ export async function signInWithPassword(credentials, { onCloudDataApplied } = {
 
 export async function signUpWithPassword(payload, { onCloudDataApplied } = {}) {
   const res = await registerAccount(payload);
+  authRevision += 1;
   setState({
+    initialized: true,
     serverAvailable: true,
     authenticated: true,
     user: res.user,
@@ -494,12 +630,54 @@ export async function signUpWithPassword(payload, { onCloudDataApplied } = {}) {
 }
 
 export async function signOutAccount({ wipeLocal = false } = {}) {
-  for (const timer of progressTimers.values()) clearTimeout(timer);
-  progressTimers.clear();
+  await finishSignOut({ wipeLocal, endSession: () => logoutAccount(state.user?.id) });
+}
+
+/**
+ * Đẩy nốt các tiến độ còn trong hàng debounce (ví dụ câu quiz vừa trả lời < 1.2s trước khi bấm
+ * Đăng xuất) lên máy chủ khi phiên vẫn còn hiệu lực. Có timeout để đăng xuất không bị treo.
+ */
+async function flushPendingProgressBeforeSignOut() {
+  if (!pendingProgress.size || !canWriteCloud()) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  const owner = confirmedOwner;
+  const jobs = [...pendingProgress.entries()].map(async ([courseId, item]) => {
+    if (progressTimers.has(courseId)) clearTimeout(progressTimers.get(courseId));
+    progressTimers.delete(courseId);
+    if (item.owner !== owner) return;
+    try {
+      await pushCloudProgress(courseId, item.progress, { expectedUserId: owner });
+      pendingProgress.delete(courseId);
+      const q = readPendingQueue();
+      if (q.workRevision === item.revision) {
+        q.progressIds = q.progressIds.filter((id) => id !== courseId);
+        writePendingQueue(q);
+      }
+    } catch { /* giữ trong hàng đợi, lần đăng nhập sau sẽ đồng bộ tiếp */ }
+  });
+  await Promise.race([
+    Promise.allSettled(jobs),
+    new Promise((resolve) => { setTimeout(resolve, SIGN_OUT_FLUSH_TIMEOUT_MS); }),
+  ]);
+}
+
+async function finishSignOut({ wipeLocal, endSession }) {
+  if (signingOut) throw new Error('Đang kết thúc phiên tài khoản. Vui lòng chờ.');
+  if (!wipeLocal) await flushPendingProgressBeforeSignOut();
+  signingOut = true;
+  authRevision += 1;
   const hadCloudKey = Boolean(state.serverInfo?.userKeyConfigured);
   try {
-    await logoutAccount();
-  } catch { /* vẫn dọn state phía client kể cả khi rớt mạng */ }
+    await endSession();
+    await Promise.allSettled([syncInFlight, settingsInFlight]);
+  } catch (error) {
+    signingOut = false;
+    throw error;
+  }
+  confirmedOwner = null;
+  for (const timer of progressTimers.values()) clearTimeout(timer);
+  progressTimers.clear();
+  pendingProgress.clear();
   // Luôn xoá key thuần ở IndexedDB nếu key đã mã hoá trên cloud hoặc khi user yêu cầu xoá dữ liệu máy này
   if (hadCloudKey || wipeLocal) {
     await saveSettings({ geminiApiKey: null }).catch(() => {});
@@ -515,8 +693,8 @@ export async function signOutAccount({ wipeLocal = false } = {}) {
     await clearAllProgress().catch(() => {});
     await saveSettings({ activeCourseId: BUILT_IN_COURSE_ID, recentCourseIds: [], geminiApiKey: null }).catch(() => {});
     removeLocalValue(CLOUD_OWNER_KEY);
+    writePendingQueue(emptyPendingQueue());
   }
-  writePendingQueue({ progressIds: [], courseIds: [], deletedCourseIds: [], settingsDirty: false });
   setState({
     authenticated: false,
     user: null,
@@ -528,52 +706,55 @@ export async function signOutAccount({ wipeLocal = false } = {}) {
       ? { ...state.serverInfo, userKeyConfigured: false, userKeyHint: '', aiProxyAvailable: Boolean(state.serverInfo.serverKeyAvailable) }
       : null,
   });
+  signingOut = false;
 }
 
 export async function deleteUserAccount(password) {
-  await deleteAccountApi(password);
-  await signOutAccount({ wipeLocal: true });
+  await finishSignOut({ wipeLocal: true, endSession: () => deleteAccountApi(password, state.user?.id) });
 }
 
 export async function syncProfileUpdate(updates) {
-  if (!state.authenticated || !state.serverAvailable) return null;
+  if (!canWriteCloud()) return null;
+  const owner = confirmedOwner;
   const payload = {};
   if (updates.name !== undefined) payload.displayName = updates.name;
   if (updates.displayName !== undefined) payload.displayName = updates.displayName;
   if (updates.headline !== undefined) payload.headline = updates.headline;
   if (updates.bio !== undefined) payload.bio = updates.bio;
   if (updates.showOnLeaderboard !== undefined) payload.showOnLeaderboard = updates.showOnLeaderboard;
-  const res = await updateAccountProfile(payload);
-  if (res?.user) setState({ user: res.user });
+  const res = await updateAccountProfile(payload, owner);
+  if (res?.user && canWriteCloud() && confirmedOwner === owner) setState({ user: res.user });
   return res?.user || null;
 }
 
 /** Đẩy tiến độ học lên server theo cơ chế debounce + hàng đợi offline. */
 export function queueProgressCloudSync(courseId, progress) {
-  if (!state.authenticated || !state.serverAvailable || !courseId) return;
+  if (!canWriteCloud() || !courseId) return;
+  const owner = confirmedOwner;
+  const revision = markPending(courseId, 'progressIds');
+  pendingProgress.set(courseId, { progress, owner, revision });
   if (progressTimers.has(courseId)) clearTimeout(progressTimers.get(courseId));
 
   const timer = setTimeout(async () => {
     progressTimers.delete(courseId);
-    if (!state.authenticated) return;
+    if (!canWriteCloud() || confirmedOwner !== owner) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      const q = readPendingQueue();
-      if (!q.progressIds.includes(courseId)) q.progressIds.push(courseId);
-      writePendingQueue(q);
       setState({ syncState: 'offline' });
       return;
     }
     setState({ syncState: 'syncing', lastError: '' });
     try {
-      await pushCloudProgress(courseId, progress);
+      await pushCloudProgress(courseId, progress, { expectedUserId: owner });
+      if (pendingProgress.get(courseId)?.revision === revision) pendingProgress.delete(courseId);
+      if (!canWriteCloud() || confirmedOwner !== owner) return;
       const q = readPendingQueue();
-      q.progressIds = q.progressIds.filter((id) => id !== courseId);
-      writePendingQueue(q);
+      if (q.workRevision === revision) {
+        q.progressIds = q.progressIds.filter((id) => id !== courseId);
+        writePendingQueue(q);
+      }
       setState({ syncState: 'synced', lastSyncedAt: new Date().toISOString(), lastError: '' });
     } catch (error) {
-      const q = readPendingQueue();
-      if (!q.progressIds.includes(courseId)) q.progressIds.push(courseId);
-      writePendingQueue(q);
+      if (!canWriteCloud() || confirmedOwner !== owner) return;
       const offline = error?.code === 'network';
       setState({ syncState: offline ? 'offline' : 'error', lastError: error?.message || '' });
     }
@@ -584,57 +765,53 @@ export function queueProgressCloudSync(courseId, progress) {
 
 /** Đẩy 1 khóa học lên đám mây (non-blocking, có fallback hàng đợi). */
 export async function syncCourseToCloud(course) {
-  if (!state.authenticated || !state.serverAvailable || !course?.id || course.id === BUILT_IN_COURSE_ID || course.type === 'built-in') {
+  if (!canWriteCloud() || !course?.id || course.id === BUILT_IN_COURSE_ID || course.type === 'built-in') {
     return;
   }
+  const owner = confirmedOwner;
   try {
-    await pushCloudCourse(course);
-    setState({ syncState: 'synced', lastSyncedAt: new Date().toISOString() });
+    await pushCloudCourse(course, owner);
+    if (canWriteCloud() && confirmedOwner === owner) setState({ syncState: 'synced', lastSyncedAt: new Date().toISOString() });
   } catch {
-    const q = readPendingQueue();
-    if (!q.courseIds.includes(course.id)) q.courseIds.push(course.id);
-    writePendingQueue(q);
+    if (canWriteCloud() && confirmedOwner === owner) markPending(course.id, 'courseIds');
   }
 }
 
 export async function syncCourseDeleteToCloud(courseId) {
-  if (!state.authenticated || !state.serverAvailable || !courseId || courseId === BUILT_IN_COURSE_ID) return;
+  if (!canWriteCloud() || !courseId || courseId === BUILT_IN_COURSE_ID) return;
+  const owner = confirmedOwner;
   try {
-    await deleteCloudCourse(courseId);
-    setState({ syncState: 'synced', lastSyncedAt: new Date().toISOString() });
+    await deleteCloudCourse(courseId, owner);
+    if (canWriteCloud() && confirmedOwner === owner) setState({ syncState: 'synced', lastSyncedAt: new Date().toISOString() });
   } catch (error) {
     if (error?.status === 404) return;
-    const q = readPendingQueue();
-    if (!q.deletedCourseIds.includes(courseId)) q.deletedCourseIds.push(courseId);
-    writePendingQueue(q);
+    if (canWriteCloud() && confirmedOwner === owner) markPending(courseId, 'deletedCourseIds');
   }
 }
 
 export async function syncRawDocumentToCloud(courseId, document) {
-  if (!state.authenticated || !state.serverAvailable || !courseId || !document) return;
+  if (!canWriteCloud() || !courseId || !document) return;
+  const owner = confirmedOwner;
   try {
-    await pushCloudRawDocument(courseId, document);
+    await pushCloudRawDocument(courseId, document, owner);
   } catch {
-    const q = readPendingQueue();
-    if (!q.courseIds.includes(courseId)) q.courseIds.push(courseId);
-    writePendingQueue(q);
+    if (canWriteCloud() && confirmedOwner === owner) markPending(courseId, 'courseIds');
   }
 }
 
 export async function syncSettingsToCloud(patch) {
-  if (!state.authenticated || !state.serverAvailable) return;
+  if (!canWriteCloud()) return;
+  const queue = readPendingQueue();
+  queue.settingsPatch = { ...queue.settingsPatch, ...patch };
+  writePendingQueue(queue);
   try {
-    await pushCloudSettings(patch);
-  } catch {
-    const q = readPendingQueue();
-    q.settingsDirty = true;
-    writePendingQueue(q);
-  }
+    await flushPendingSettings();
+  } catch { /* The queued patch is retried after reconnect or manual sync. */ }
 }
 
 /** Ghi nhận sự kiện học tập lên server để thống kê (không chặn UI nếu lỗi). */
 export function trackStudyEvent(payload) {
-  if (!state.authenticated || !state.serverAvailable) return;
+  if (!canWriteCloud()) return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-  pushStudyEvent(payload).catch(() => {});
+  pushStudyEvent(payload, confirmedOwner).catch(() => {});
 }

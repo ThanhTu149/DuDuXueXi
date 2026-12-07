@@ -168,6 +168,20 @@ export const PANDA_MOTIVATIONS = [
   },
 ];
 
+const DAILY_GOLD_WORDS = [
+  { zh: '加油', pinyin: 'jiāyóu', vi: 'Cố lên!' },
+  { zh: '厉害', pinyin: 'lìhai', vi: 'Giỏi, lợi hại' },
+  { zh: '慢慢来', pinyin: 'mànmàn lái', vi: 'Cứ từ từ thôi' },
+  { zh: '坚持', pinyin: 'jiānchí', vi: 'Kiên trì' },
+  { zh: '开心', pinyin: 'kāixīn', vi: 'Vui vẻ, vui mừng' },
+  { zh: '缘分', pinyin: 'yuánfèn', vi: 'Duyên phận' },
+  { zh: '辛苦了', pinyin: 'xīnkǔ le', vi: 'Bạn vất vả rồi!' },
+];
+
+export function getDailyGoldWord(offset = 0, date = new Date()) {
+  return DAILY_GOLD_WORDS[(date.getDate() + date.getMonth() * 31 + offset) % DAILY_GOLD_WORDS.length];
+}
+
 export const QUICK_QUIZ_FALLBACK = [
   { zh: '加油', pinyin: 'jiāyóu', vi: 'Cố lên!' },
   { zh: '奶茶', pinyin: 'nǎichá', vi: 'Trà sữa' },
