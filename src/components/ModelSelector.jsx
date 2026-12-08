@@ -2,11 +2,9 @@ import { useEffect, useState } from 'react';
 import { DEFAULT_GEMINI_MODEL, fetchAvailableModels } from '../lib/geminiClient.js';
 
 const FALLBACK_MODELS = [
-  { id: DEFAULT_GEMINI_MODEL, displayName: 'Gemini Flash (Latest)', description: 'Alias Flash mới nhất' },
-  { id: 'gemini-pro-latest', displayName: 'Gemini Pro (Latest)', description: 'Alias Pro mới nhất' },
-  { id: 'gemini-2.5-flash', displayName: 'Gemini 2.5 Flash', description: 'Nhanh, phù hợp nội dung học tập' },
-  { id: 'gemini-2.5-flash-lite', displayName: 'Gemini 2.5 Flash-Lite', description: 'Chi phí thấp' },
-  { id: 'gemini-2.5-pro', displayName: 'Gemini 2.5 Pro', description: 'Chất lượng cao hơn, có thể tốn phí' },
+  { id: DEFAULT_GEMINI_MODEL, displayName: 'Gemini Flash (Latest)', description: 'Alias Flash mới nhất · máy chủ tự chuyển model khác nếu hết hạn mức' },
+  { id: 'gemini-flash-lite-latest', displayName: 'Gemini Flash-Lite (Latest)', description: 'Nhẹ nhất, hạn mức miễn phí cao nhất' },
+  { id: 'gemini-pro-latest', displayName: 'Gemini Pro (Latest)', description: 'Alias Pro mới nhất · có thể tốn phí' },
 ];
 
 function contextLabel(tokens) {

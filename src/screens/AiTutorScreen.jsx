@@ -249,6 +249,11 @@ export default function AiTutorScreen({ cloud, lessonContext, onOpenAuth, onOpen
                       </p>
                     )}
                     <div className="break-words">{msg.content}</div>
+                    {!isUser && msg.meta?.fallbackFrom && (
+                      <p className="mt-2 text-[11px] text-text-muted">
+                        Model {msg.meta.fallbackFrom} đã hết lượt nên Trúc tự chuyển sang {msg.meta.model}.
+                      </p>
+                    )}
                     {zhSample && (
                       <button
                         type="button"

@@ -1,10 +1,14 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { ApiError, getClientIp, readJsonBody, safeJsonParse, sendJson } from '../lib/http.js';
 import { requireAuth } from './auth.js';
 import { resolveEffectiveGeminiKey } from './settings.js';
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const DEFAULT_MODEL = 'gemini-flash-latest';
+/** Dùng khi không lấy được danh sách model của key: alias luôn trỏ bản hiện hành nên không bị khai tử theo năm. */
+const STATIC_FALLBACK_MODELS = ['gemini-flash-lite-latest', 'gemini-flash-latest'];
+const MODEL_LIST_TTL_MS = 30 * 60 * 1000;
+const modelListCache = new Map();
 const MODEL_NAME_RE = /^[a-z0-9._-]{2,80}$/i;
 
 function sanitizeModelName(raw) {
@@ -94,6 +98,102 @@ function mapGeminiUpstreamError(response, data) {
     return new ApiError(502, 'gemini_server_error', `Máy chủ Gemini tạm thời quá tải (${status}). Vui lòng thử lại.`, { detail });
   }
   return new ApiError(400, 'gemini_request_error', `Yêu cầu Gemini không hợp lệ: ${detail}`, { detail });
+}
+
+/**
+ * Lấy danh sách model sinh nội dung dùng được với key (bỏ embedding/ảnh/âm thanh, bỏ bản đã khai tử).
+ * Cache 30 phút theo hash của key để việc tự chuyển model khi hết quota không tốn thêm lượt gọi.
+ */
+async function listUsableModels(apiKey, { force = false } = {}) {
+  const cacheKey = createHash('sha256').update(String(apiKey)).digest('hex').slice(0, 24);
+  const hit = modelListCache.get(cacheKey);
+  if (!force && hit && Date.now() - hit.at < MODEL_LIST_TTL_MS) return hit.models;
+
+  const models = [];
+  let pageToken = '';
+  do {
+    const url = new URL(GEMINI_API_BASE);
+    url.searchParams.set('pageSize', '1000');
+    if (pageToken) url.searchParams.set('pageToken', pageToken);
+    const response = await fetchGeminiWithTimeout(url, { headers: { 'x-goog-api-key': apiKey } }, 20_000);
+    const data = await readUpstreamJson(response);
+    if (!response.ok) throw mapGeminiUpstreamError(response, data);
+    if (Array.isArray(data.models)) models.push(...data.models);
+    pageToken = data.nextPageToken || '';
+  } while (pageToken);
+
+  const usable = models
+    .filter((model) => {
+      const id = model.name?.replace(/^models\//, '') || '';
+      return /^gemini-/i.test(id)
+        && model.supportedGenerationMethods?.includes('generateContent')
+        && !/(embedding|aqa|imagen|veo|image|live|audio|tts|transcribe|robotics)/i.test(id)
+        && !/^gemini-(?:1(?:\.|-)|2\.0(?:\.|-))/.test(id)
+        && model.deprecated !== true
+        && !/deprecated|shut down/i.test(model.description || '');
+    })
+    .map((model) => ({
+      id: model.name.replace(/^models\//, ''),
+      displayName: model.displayName || model.name.replace(/^models\//, ''),
+      description: model.description || '',
+      inputTokenLimit: model.inputTokenLimit || null,
+      outputTokenLimit: model.outputTokenLimit || null,
+    }));
+  const unique = [...new Map(usable.map((m) => [m.id, m])).values()].sort((a, b) => {
+    const aliasOrder = (id) => (id === DEFAULT_MODEL ? 2 : id.endsWith('-latest') ? 1 : 0);
+    return aliasOrder(b.id) - aliasOrder(a.id) || modelVersion(b.id) - modelVersion(a.id) || a.id.localeCompare(b.id);
+  });
+  modelListCache.set(cacheKey, { at: Date.now(), models: unique });
+  return unique;
+}
+
+/**
+ * Chọn tối đa 3 model dự phòng từ danh sách thật của key: ưu tiên alias Flash-Lite/Flash (luôn trỏ bản
+ * hiện hành), rồi các bản Flash ổn định mới nhất. Bỏ Pro (đắt, hạn mức free thấp) và preview/experimental.
+ */
+export function pickFallbackModels(currentModel, availableIds = []) {
+  const ids = availableIds.length ? availableIds : STATIC_FALLBACK_MODELS;
+  const aliases = STATIC_FALLBACK_MODELS.filter((id) => ids.includes(id));
+  const stableFlash = ids
+    .filter((id) => /flash/i.test(id) && !/(preview|exp|thinking|-\d{3,}$)/i.test(id) && !id.endsWith('-latest'))
+    .sort((a, b) => modelVersion(b) - modelVersion(a) || (/lite/i.test(b) ? 1 : 0) - (/lite/i.test(a) ? 1 : 0));
+  return [...new Set([...aliases, ...stableFlash])].filter((id) => id !== currentModel).slice(0, 3);
+}
+
+async function resolveFallbackModels(currentModel, apiKey) {
+  try {
+    const models = await listUsableModels(apiKey);
+    return pickFallbackModels(currentModel, models.map((m) => m.id));
+  } catch {
+    return pickFallbackModels(currentModel, []);
+  }
+}
+
+/**
+ * Gọi generateContent; nếu Google báo model hiện tại hết lượt trong ngày hoặc không có gói miễn phí
+ * thì tự thử các model dự phòng (mỗi model có hạn mức riêng). Lỗi theo phút / token không đổi model
+ * vì đổi cũng không giúp gì. Trả về `{ response, data, model, fallbackFrom }`.
+ */
+export async function generateWithQuotaFallback(model, apiKey, payload, timeoutMs) {
+  const call = async (target) => {
+    const response = await fetchGeminiWithTimeout(`${GEMINI_API_BASE}/${encodeURIComponent(target)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify(payload),
+    }, timeoutMs);
+    return { response, data: await readUpstreamJson(response) };
+  };
+  const first = await call(model);
+  if (first.response.status !== 429) return { ...first, model, fallbackFrom: null };
+  const quota = describeGeminiQuota(first.data, first.response.headers.get('Retry-After'));
+  if (!['per_day', 'no_free_tier'].includes(quota.kind)) return { ...first, model, fallbackFrom: null };
+  for (const alt of await resolveFallbackModels(model, apiKey)) {
+    const attempt = await call(alt);
+    if (attempt.response.ok) return { ...attempt, model: alt, fallbackFrom: model };
+    // Model dự phòng cũng hết lượt hoặc không tồn tại với key này → thử model kế tiếp; lỗi khác thì dừng.
+    if (attempt.response.status !== 429 && attempt.response.status !== 404) break;
+  }
+  return { ...first, model, fallbackFrom: null };
 }
 
 async function fetchGeminiWithTimeout(url, options, timeoutMs = 35_000) {
@@ -231,42 +331,7 @@ export function registerAiRoutes(router, { db, config, aiLimiter }) {
       throw new ApiError(400, 'gemini_key_missing', 'Chưa cấu hình Gemini API key trên tài khoản hoặc máy chủ.');
     }
 
-    const models = [];
-    let pageToken = '';
-    do {
-      const url = new URL(GEMINI_API_BASE);
-      url.searchParams.set('pageSize', '1000');
-      if (pageToken) url.searchParams.set('pageToken', pageToken);
-      const response = await fetchGeminiWithTimeout(url, { headers: { 'x-goog-api-key': resolved.key } }, 20_000);
-      const data = await readUpstreamJson(response);
-      if (!response.ok) throw mapGeminiUpstreamError(response, data);
-      if (Array.isArray(data.models)) models.push(...data.models);
-      pageToken = data.nextPageToken || '';
-    } while (pageToken);
-
-    const available = models
-      .filter((model) => {
-        const id = model.name?.replace(/^models\//, '') || '';
-        return /^gemini-/i.test(id)
-          && model.supportedGenerationMethods?.includes('generateContent')
-          && !/(embedding|aqa|imagen|veo|image|live|audio|tts|transcribe|robotics)/i.test(id)
-          && !/^gemini-(?:1(?:\.|-)|2\.0(?:\.|-))/.test(id)
-          && model.deprecated !== true
-          && !/deprecated|shut down/i.test(model.description || '');
-      })
-      .map((model) => ({
-        id: model.name.replace(/^models\//, ''),
-        displayName: model.displayName || model.name.replace(/^models\//, ''),
-        description: model.description || '',
-        inputTokenLimit: model.inputTokenLimit || null,
-        outputTokenLimit: model.outputTokenLimit || null,
-      }));
-
-    const unique = [...new Map(available.map((m) => [m.id, m])).values()].sort((a, b) => {
-      const aliasOrder = (id) => (id === DEFAULT_MODEL ? 2 : id.endsWith('-latest') ? 1 : 0);
-      return aliasOrder(b.id) - aliasOrder(a.id) || modelVersion(b.id) - modelVersion(a.id) || a.id.localeCompare(b.id);
-    });
-
+    const unique = await listUsableModels(resolved.key, { force: true });
     sendJson(res, 200, { ok: true, models: unique, keySource: resolved.source });
   });
 
@@ -324,27 +389,22 @@ export function registerAiRoutes(router, { db, config, aiLimiter }) {
       generationConfig.responseSchema = normalizeSchema(body.schema);
     }
 
-    const parsed = await withServerQuota(db, config, user.id, resolved, prompt.length, async () => {
-      const response = await fetchGeminiWithTimeout(`${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': resolved.key },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig,
-        }),
+    const { parsed, modelUsed, fallbackFrom } = await withServerQuota(db, config, user.id, resolved, prompt.length, async () => {
+      const { response, data, model: usedModel, fallbackFrom: fellBack } = await generateWithQuotaFallback(model, resolved.key, {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig,
       }, 60_000);
-      const data = await readUpstreamJson(response);
       if (!response.ok) throw mapGeminiUpstreamError(response, data);
 
       const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('') || '';
       const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
       try {
-        return JSON.parse(cleaned);
+        return { parsed: JSON.parse(cleaned), modelUsed: usedModel, fallbackFrom: fellBack };
       } catch {
         throw new ApiError(502, 'gemini_invalid_json', 'Gemini trả về dữ liệu không phải JSON hợp lệ.');
       }
     });
-    sendJson(res, 200, { ok: true, output: parsed, keySource: resolved.source, model });
+    sendJson(res, 200, { ok: true, output: parsed, keySource: resolved.source, model: modelUsed, fallbackFrom });
   });
 
   // Lịch sử trò chuyện Gia sư AI DuDu (lưu bền vững trong SQLite)
@@ -413,20 +473,15 @@ export function registerAiRoutes(router, { db, config, aiLimiter }) {
       { role: 'user', parts: [{ text: message }] },
     ];
 
-    const replyText = await withServerQuota(db, config, user.id, resolved, message.length, async () => {
-      const response = await fetchGeminiWithTimeout(`${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': resolved.key },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: buildTutorSystemPrompt(body.lessonContext) }] },
-          contents,
-          generationConfig: {
-            temperature: 0.45,
-            maxOutputTokens: 1600,
-          },
-        }),
+    const { replyText, modelUsed, fallbackFrom } = await withServerQuota(db, config, user.id, resolved, message.length, async () => {
+      const { response, data, model: usedModel, fallbackFrom: fellBack } = await generateWithQuotaFallback(model, resolved.key, {
+        systemInstruction: { parts: [{ text: buildTutorSystemPrompt(body.lessonContext) }] },
+        contents,
+        generationConfig: {
+          temperature: 0.45,
+          maxOutputTokens: 1600,
+        },
       }, 45_000);
-      const data = await readUpstreamJson(response);
       if (!response.ok) throw mapGeminiUpstreamError(response, data);
 
       const text = (data.candidates?.[0]?.content?.parts || [])
@@ -436,8 +491,9 @@ export function registerAiRoutes(router, { db, config, aiLimiter }) {
       if (!text) {
         throw new ApiError(502, 'gemini_empty_reply', 'Gia sư AI chưa trả về câu trả lời. Hãy thử hỏi lại nhé.');
       }
-      return text;
+      return { replyText: text, modelUsed: usedModel, fallbackFrom: fellBack };
     });
+    const replyMeta = { model: modelUsed, keySource: resolved.source, ...(fallbackFrom ? { fallbackFrom } : {}) };
 
     const userMsgTime = new Date().toISOString();
     const replyTime = new Date(Date.now() + 1).toISOString();
@@ -452,12 +508,12 @@ export function registerAiRoutes(router, { db, config, aiLimiter }) {
     db.prepare(`
       INSERT INTO tutor_messages (id, user_id, course_id, role, content, meta_json, created_at)
       VALUES (?, ?, ?, 'assistant', ?, ?, ?)
-    `).run(replyMsgId, user.id, courseId, replyText, JSON.stringify({ model, keySource: resolved.source }), replyTime);
+    `).run(replyMsgId, user.id, courseId, replyText, JSON.stringify(replyMeta), replyTime);
 
     sendJson(res, 200, {
       ok: true,
       userMessage: { id: userMsgId, courseId, role: 'user', content: message, createdAt: userMsgTime },
-      reply: { id: replyMsgId, courseId, role: 'assistant', content: replyText, meta: { model, keySource: resolved.source }, createdAt: replyTime },
+      reply: { id: replyMsgId, courseId, role: 'assistant', content: replyText, meta: replyMeta, createdAt: replyTime },
     });
   });
 }

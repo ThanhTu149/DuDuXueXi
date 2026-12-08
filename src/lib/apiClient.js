@@ -172,6 +172,7 @@ export const fetchCommunityCourses = ({ q = '', tag = '', sort = 'popular', limi
 };
 export const fetchCommunityCourseDetail = (id) => apiRequest(`/api/community/courses/${encodeURIComponent(id)}`);
 export const cloneCommunityCourseApi = (id) => apiRequest(`/api/community/courses/${encodeURIComponent(id)}/clone`, { method: 'POST' });
+export const reportCommunityCourseApi = (id, payload = {}) => apiRequest(`/api/community/courses/${encodeURIComponent(id)}/report`, { method: 'POST', body: payload });
 
 /* ------------------------------------------------------------------ */
 /* Leaderboard                                                        */

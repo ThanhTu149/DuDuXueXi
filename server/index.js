@@ -1,4 +1,5 @@
 import { createApp } from './app.js';
+import { scheduleAutoBackup } from './lib/backup.js';
 
 const serveStatic = process.env.DUDU_API_ONLY !== 'true';
 const app = createApp({ serveStatic });
@@ -44,10 +45,21 @@ function logStartupWarnings() {
 
 logStartupWarnings();
 
+const stopAutoBackup = scheduleAutoBackup({
+  dbPath: app.config.dbPath,
+  backupDir: app.config.backupDir,
+  intervalHours: app.config.backupIntervalHours,
+  keep: app.config.backupKeep,
+});
+if (app.config.backupIntervalHours > 0 && app.config.backupDir) {
+  console.log(`  - Sao lưu:  mỗi ${app.config.backupIntervalHours} giờ → ${app.config.backupDir} (giữ ${app.config.backupKeep} bản)`);
+}
+
 let shuttingDown = false;
 async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
+  stopAutoBackup();
   console.log(`\nĐang dừng DuDu Server (${signal})...`);
   try {
     await app.close();

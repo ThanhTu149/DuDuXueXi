@@ -196,4 +196,21 @@ export const MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS idx_events_user_question ON study_events(user_id, course_id, question_id, created_at DESC);
     `,
   },
+  {
+    version: 6,
+    name: 'community_course_reports',
+    sql: `
+      -- Báo cáo khóa học cộng đồng: mỗi người chỉ báo cáo 1 lần / khóa; đủ ngưỡng sẽ tự ẩn khỏi kho.
+      CREATE TABLE IF NOT EXISTS course_reports (
+        id TEXT PRIMARY KEY,
+        course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+        reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        reason TEXT NOT NULL DEFAULT 'other',
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        UNIQUE (course_id, reporter_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_course_reports_course ON course_reports(course_id);
+    `,
+  },
 ];

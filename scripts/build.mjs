@@ -29,8 +29,10 @@ const swDistPath = path.join(distDir, 'sw.js');
 
 if (existsSync(assetsDir) && existsSync(swDistPath)) {
   const assetFiles = readdirSync(assetsDir).sort();
+  // Precache TOÀN BỘ JS/CSS đã build (mọi màn hình + Bài 1–10): cài PWA xong là học offline được ngay,
+  // không cần mở từng bài/màn hình lúc còn mạng. Tổng cỡ ~400 KB gzip.
   const coreAssets = assetFiles
-    .filter((file) => /^(?:index|react-vendor|lesson-01)-.+\.(?:js|css)$/.test(file))
+    .filter((file) => /\.(?:js|css)$/.test(file))
     .map((file) => `/assets/${file}`);
   const listImages = (dir, pattern) => {
     const full = path.join(distDir, dir);

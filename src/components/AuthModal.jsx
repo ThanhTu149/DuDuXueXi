@@ -14,6 +14,7 @@ export default function AuthModal({ isOpen, initialMode = 'login', onClose, onAu
   const [recoveryCode, setRecoveryCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showOnLeaderboard, setShowOnLeaderboard] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -69,7 +70,7 @@ export default function AuthModal({ isOpen, initialMode = 'login', onClose, onAu
       setBusy(true);
       try {
         const user = await signUpWithPassword(
-          { username: username.trim(), displayName: displayName.trim() || username.trim(), email: email.trim(), password },
+          { username: username.trim(), displayName: displayName.trim() || username.trim(), email: email.trim(), password, showOnLeaderboard },
           { onCloudDataApplied: onAuthenticated },
         );
         onAuthenticated?.({ user, justSignedUp: true });
@@ -293,6 +294,22 @@ export default function AuthModal({ isOpen, initialMode = 'login', onClose, onAu
                   placeholder="Nhập lại mật khẩu"
                   className="input mt-1.5 w-full rounded-xl"
                 />
+              </label>
+            )}
+
+            {mode === 'register' && (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-bg-primary/60 px-3 py-2.5 text-sm">
+                <input
+                  type="checkbox"
+                  name="showOnLeaderboard"
+                  checked={showOnLeaderboard}
+                  onChange={(event) => setShowOnLeaderboard(event.target.checked)}
+                  className="mt-0.5 accent-[var(--accent)]"
+                />
+                <span>
+                  <span className="font-semibold">Hiện tên tôi trên Bảng xếp hạng cộng đồng</span>
+                  <span className="block text-xs text-text-muted">Người khác sẽ thấy tên hiển thị và XP của bạn. Có thể đổi bất cứ lúc nào trong Hồ sơ.</span>
+                </span>
               </label>
             )}
 

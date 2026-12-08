@@ -4,6 +4,17 @@ import { ApiError, getClientIp, readJsonBody, safeJsonParse, sanitizeDeep, sendJ
 import { requireAuth } from './auth.js';
 
 const BUILT_IN_COURSE_ID = 'hanngu-tap2';
+/** Số người báo cáo khác nhau để một khóa học cộng đồng tự động bị ẩn chờ xem xét. */
+export const COMMUNITY_REPORT_HIDE_THRESHOLD = 3;
+const REPORT_REASONS = new Set(['spam', 'inappropriate', 'wrong_content', 'copyright', 'other']);
+
+function escapeLike(value) {
+  return String(value).replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+function countReports(db, courseId) {
+  return Number(db.prepare('SELECT COUNT(*) AS n FROM course_reports WHERE course_id = ?').get(courseId)?.n || 0);
+}
 
 const COURSE_SUMMARY_COLUMNS = `
   c.id, c.owner_id, c.name, c.description, c.type, c.status, c.raw_document_id,
@@ -291,6 +302,9 @@ export function registerCourseRoutes(router, { db, config, cloneLimiter }) {
     if (isPublic && Number(row.chapter_count || 0) < 1) {
       throw new ApiError(400, 'empty_course', 'Khóa học cần có ít nhất 1 bài học trước khi chia sẻ lên cộng đồng.');
     }
+    if (isPublic && countReports(db, courseId) >= COMMUNITY_REPORT_HIDE_THRESHOLD) {
+      throw new ApiError(403, 'course_under_review', 'Khóa học này đã bị nhiều người báo cáo nên tạm thời không thể chia sẻ công khai.');
+    }
 
     const description = body.description !== undefined
       ? String(body.description).trim().slice(0, 600)
@@ -315,42 +329,72 @@ export function registerCourseRoutes(router, { db, config, cloneLimiter }) {
     sendJson(res, 200, { ok: true, course: summarizeCourse(updated) });
   });
 
-  // Kho khóa học cộng đồng (KHÔNG SELECT chapters_json + hỗ trợ phân trang)
+  // Kho khóa học cộng đồng: lọc + phân trang ngay trong SQL (không giới hạn 200 khóa phổ biến nhất)
   router.get('/api/community/courses', async (req, res, ctx) => {
-    const q = String(ctx.query.get('q') || '').trim().toLowerCase();
-    const tag = String(ctx.query.get('tag') || '').trim().toLowerCase();
+    const q = String(ctx.query.get('q') || '').trim().toLowerCase().slice(0, 80);
+    const tag = String(ctx.query.get('tag') || '').trim().toLowerCase().slice(0, 28);
     const sort = ctx.query.get('sort') === 'newest' ? 'newest' : 'popular';
     const limit = Math.min(50, Math.max(1, Number(ctx.query.get('limit') || 30)));
     const offset = Math.max(0, Number(ctx.query.get('offset') || 0));
     const orderBy = sort === 'newest' ? 'c.updated_at DESC' : 'c.clone_count DESC, c.updated_at DESC';
 
+    const lower = db.duduLowerFn || 'LOWER';
+    const where = ['c.is_public = 1'];
+    const params = [];
+    if (q) {
+      const like = `%${escapeLike(q)}%`;
+      where.push(`(${lower}(c.name) LIKE ? ESCAPE '\\' OR ${lower}(c.description) LIKE ? ESCAPE '\\' OR ${lower}(u.display_name) LIKE ? ESCAPE '\\'
+        OR ${lower}(c.tags_json) LIKE ? ESCAPE '\\' OR ${lower}(COALESCE(c.share_code, '')) = ?)`);
+      params.push(like, like, like, like, q);
+    }
+    if (tag) {
+      where.push(`${lower}(c.tags_json) LIKE ? ESCAPE '\\'`);
+      params.push(`%"${escapeLike(tag)}"%`);
+    }
+    const whereSql = where.join(' AND ');
+
+    const total = Number(db.prepare(`
+      SELECT COUNT(*) AS n FROM courses c JOIN users u ON u.id = c.owner_id WHERE ${whereSql}
+    `).get(...params)?.n || 0);
     const rows = db.prepare(`
       SELECT ${COURSE_SUMMARY_COLUMNS}
       FROM courses c
       JOIN users u ON u.id = c.owner_id
-      WHERE c.is_public = 1
+      WHERE ${whereSql}
       ORDER BY ${orderBy}
-      LIMIT 200
-    `).all();
+      LIMIT ? OFFSET ?
+    `).all(...params, limit, offset);
 
-    let items = rows.map(summarizeCourse);
-    if (q) {
-      items = items.filter((item) => (
-        item.name.toLowerCase().includes(q)
-        || item.description.toLowerCase().includes(q)
-        || item.authorName.toLowerCase().includes(q)
-        || (item.shareCode || '').toLowerCase() === q
-        || item.tags.some((t) => t.toLowerCase().includes(q))
-      ));
-    }
-    if (tag) {
-      items = items.filter((item) => item.tags.some((t) => t.toLowerCase() === tag));
-    }
+    const tagRows = db.prepare('SELECT tags_json FROM courses WHERE is_public = 1 ORDER BY clone_count DESC LIMIT 200').all();
+    const allTags = [...new Set(tagRows.flatMap((r) => safeJsonParse(r.tags_json, []) || []))].slice(0, 20);
+    sendJson(res, 200, { ok: true, total, limit, offset, courses: rows.map(summarizeCourse), tags: allTags });
+  });
 
-    const total = items.length;
-    const paged = items.slice(offset, offset + limit);
-    const allTags = [...new Set(rows.flatMap((r) => safeJsonParse(r.tags_json, []) || []))].slice(0, 20);
-    sendJson(res, 200, { ok: true, total, limit, offset, courses: paged, tags: allTags });
+  // Báo cáo khóa học cộng đồng vi phạm (spam, nội dung xấu, sai lệch, bản quyền)
+  router.post('/api/community/courses/:id/report', async (req, res, ctx) => {
+    const user = requireAuth(ctx);
+    cloneLimiter?.check(`report:${user.id}`, res);
+    const body = await readJsonBody(req);
+    const reason = REPORT_REASONS.has(body.reason) ? body.reason : 'other';
+    const note = String(body.note || '').trim().slice(0, 300);
+    const course = db.prepare(`
+      SELECT c.id, c.owner_id, c.is_public, u.role AS owner_role
+      FROM courses c JOIN users u ON u.id = c.owner_id WHERE c.id = ?
+    `).get(String(ctx.params.id || '').trim());
+    if (!course || !course.is_public) throw new ApiError(404, 'not_found', 'Không tìm thấy khóa học cộng đồng.');
+    if (course.owner_id === user.id) throw new ApiError(400, 'cannot_report_own', 'Không thể tự báo cáo khóa học của mình.');
+
+    const inserted = db.prepare(`
+      INSERT OR IGNORE INTO course_reports (id, course_id, reporter_id, reason, note, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(`rpt-${randomUUID()}`, course.id, user.id, reason, note, new Date().toISOString());
+    const reports = countReports(db, course.id);
+    // Khóa chính thức của hệ thống không tự ẩn (tránh bị phá bằng báo cáo hàng loạt).
+    const hidden = course.owner_role !== 'system' && reports >= COMMUNITY_REPORT_HIDE_THRESHOLD;
+    if (hidden) {
+      db.prepare('UPDATE courses SET is_public = 0, updated_at = ? WHERE id = ?').run(new Date().toISOString(), course.id);
+    }
+    sendJson(res, 200, { ok: true, reported: true, alreadyReported: !inserted.changes, hidden });
   });
 
   // Xem trước khóa học cộng đồng
@@ -387,7 +431,9 @@ export function registerCourseRoutes(router, { db, config, cloneLimiter }) {
       }
     }
 
-    db.prepare('UPDATE courses SET clone_count = clone_count + 1 WHERE id = ?').run(source.id);
+    // Chỉ đếm lượt tải thật: người đã đăng nhập và không phải tác giả (khách ẩn danh / tự tải không bơm số ảo).
+    const countsAsClone = Boolean(ctx.auth?.user) && ctx.auth.user.id !== source.owner_id;
+    if (countsAsClone) db.prepare('UPDATE courses SET clone_count = clone_count + 1 WHERE id = ?').run(source.id);
 
     const chapters = safeJsonParse(source.chapters_json, []) || [];
     const totalEntries = Number(source.total_entries || 0);
@@ -445,7 +491,7 @@ export function registerCourseRoutes(router, { db, config, cloneLimiter }) {
       ok: true,
       course: clonedCourse,
       savedToCloud: Boolean(ctx.auth?.user),
-      cloneCount: Number(source.clone_count || 0) + 1,
+      cloneCount: Number(source.clone_count || 0) + (countsAsClone ? 1 : 0),
     });
   });
 }

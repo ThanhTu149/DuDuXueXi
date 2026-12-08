@@ -111,5 +111,11 @@ export function createConfig(overrides = {}) {
     maxDocumentBytes: Math.round(readPositiveNumber(env.MAX_DOCUMENT_MB, 25, { min: 1, max: 128 }) * 1024 * 1024),
     serverAiDailyRequests: Math.floor(readPositiveNumber(env.SERVER_AI_DAILY_LIMIT, 30, { min: 1 })),
     serverAiDailyChars: Math.floor(readPositiveNumber(env.SERVER_AI_DAILY_CHARS, 120_000, { min: 1000 })),
+    // Sao lưu SQLite tự động (0 = tắt). Mặc định mỗi 24 giờ, giữ 7 bản, lưu cạnh file DB (trong volume Docker).
+    backupIntervalHours: readPositiveNumber(env.DUDU_BACKUP_INTERVAL_HOURS, 24, { min: 0, max: 24 * 30 }),
+    backupKeep: Math.max(1, Math.round(readPositiveNumber(env.DUDU_BACKUP_KEEP, 7, { min: 1, max: 365 }))),
+    backupDir: env.BACKUP_DIR
+      ? path.resolve(env.BACKUP_DIR)
+      : (dbPath === ':memory:' ? null : path.join(path.dirname(dbPath), 'backups')),
   };
 }

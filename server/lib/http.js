@@ -5,6 +5,9 @@ import path from 'node:path';
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const COMPRESSIBLE_MIME = /^(?:text\/|application\/(?:json|javascript|manifest\+json)|image\/svg\+xml)/i;
 const MIN_COMPRESS_BYTES = 1024;
+/** Cache bản nén của file tĩnh theo (đường dẫn, mtime, size, encoding) — tránh nén lại đồng bộ mỗi request. */
+const STATIC_CACHE_MAX_ENTRIES = 256;
+const staticCompressedCache = new Map();
 
 export const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -364,8 +367,19 @@ export async function serveStaticDist(req, res, distDir) {
     return true;
   }
 
-  const rawBuffer = await readFile(filePath);
-  const { body, encoding } = compressBuffer(req, rawBuffer, mime);
+  const accept = String(req.headers?.['accept-encoding'] || '').toLowerCase();
+  const wantEncoding = accept.includes('br') ? 'br' : accept.includes('gzip') ? 'gzip' : 'identity';
+  const cacheKey = `${filePath}|${Math.floor(info.mtimeMs)}|${info.size}|${wantEncoding}`;
+  let cached = staticCompressedCache.get(cacheKey);
+  if (!cached) {
+    const rawBuffer = await readFile(filePath);
+    cached = compressBuffer(req, rawBuffer, mime);
+    if (staticCompressedCache.size >= STATIC_CACHE_MAX_ENTRIES) {
+      staticCompressedCache.delete(staticCompressedCache.keys().next().value);
+    }
+    staticCompressedCache.set(cacheKey, cached);
+  }
+  const { body, encoding } = cached;
   res.statusCode = 200;
   res.setHeader('Content-Type', mime);
   if (encoding) {

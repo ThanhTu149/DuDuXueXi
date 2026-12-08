@@ -11,9 +11,9 @@ import { createApp } from '../server/app.js';
 import { createConfig } from '../server/config.js';
 import { getIsoWeekKey } from '../server/db/database.js';
 import { DAILY_EVENT_XP_CAP, EVENT_XP_CAPS, mergeServerProgress } from '../server/routes/sync.js';
-import { describeGeminiQuota } from '../server/routes/ai.js';
+import { describeGeminiQuota, pickFallbackModels } from '../server/routes/ai.js';
 import { isPristineProgress, mergeLocalAndCloudProgress } from '../src/lib/cloudSync.js';
-import { backupSqliteDatabase } from './backup-db.mjs';
+import { backupSqliteDatabase, pruneOldBackups } from './backup-db.mjs';
 
 class TestClient {
   constructor(baseUrl) {
@@ -76,7 +76,7 @@ try {
   const health = await alice.req('/api/health', { headers: { 'X-Request-Id': 'req-trace-12345678' } });
   assert.equal(health.status, 200);
   assert.equal(health.data.ok, true);
-  assert.equal(health.data.schemaVersion, 5);
+  assert.equal(health.data.schemaVersion, 6);
   assert.equal(health.headers.get('x-request-id'), 'req-trace-12345678');
   assert.ok(health.data.stats.communityCourses >= 2);
   assert.match(health.headers.get('content-security-policy') || '', /default-src 'self'/);
@@ -344,6 +344,39 @@ try {
   assert.equal(bobCourses.data.courses.length, 1);
   assert.equal(bobCourses.data.courses[0].name, 'Tiếng Trung Công Sở');
 
+  // 6b. Tìm kiếm SQL không phân biệt hoa/thường cả chữ có dấu ("công sở" khớp "Công Sở")
+  const searchVi = await bob.req(`/api/community/courses?q=${encodeURIComponent('tiếng trung công sở')}`);
+  assert.equal(searchVi.data.courses.some((c) => c.id === 'course-alice-1'), true);
+  assert.equal((await bob.req(`/api/community/courses?q=${encodeURIComponent('100%_khong_co')}`)).data.total, 0, 'Ký tự % và _ phải được escape');
+
+  // 6c. Tác giả tự tải / khách ẩn danh không làm tăng lượt tải
+  const selfClone = await alice.req(`/api/community/courses/${pub.data.course.shareCode}/clone`, { method: 'POST' });
+  assert.equal(selfClone.data.cloneCount, 1);
+  assert.equal((await alice.req(`/api/courses/${selfClone.data.course.id}`, { method: 'DELETE' })).status, 200);
+  const anon = new TestClient(baseUrl);
+  assert.equal((await anon.req(`/api/community/courses/${pub.data.course.shareCode}/clone`, { method: 'POST' })).data.cloneCount, 1);
+
+  // 6d. Báo cáo: không tự báo cáo, báo cáo trùng không cộng dồn, đủ 3 người khác nhau thì tự ẩn và không cho chia sẻ lại
+  assert.equal((await alice.req('/api/community/courses/course-alice-1/report', { method: 'POST', body: { reason: 'spam' } })).status, 400);
+  assert.equal((await anon.req('/api/community/courses/course-alice-1/report', { method: 'POST', body: { reason: 'spam' } })).status, 401);
+  const rep1 = await bob.req('/api/community/courses/course-alice-1/report', { method: 'POST', body: { reason: 'spam', note: 'quang cao' } });
+  assert.equal(rep1.data.hidden, false);
+  assert.equal((await bob.req('/api/community/courses/course-alice-1/report', { method: 'POST', body: { reason: 'spam' } })).data.alreadyReported, true);
+  for (const name of ['rep_user_a', 'rep_user_b']) {
+    const reporter = new TestClient(baseUrl);
+    assert.equal((await reporter.req('/api/auth/register', { method: 'POST', body: { username: name, password: 'password123', showOnLeaderboard: false } })).status, 201);
+    const rep = await reporter.req('/api/community/courses/course-alice-1/report', { method: 'POST', body: { reason: 'inappropriate' } });
+    assert.equal(rep.status, 200);
+    if (name === 'rep_user_b') assert.equal(rep.data.hidden, true);
+  }
+  assert.equal((await bob.req('/api/community/courses?tag=C%C3%B4ng%20s%E1%BB%9F')).data.courses.length, 0, 'Khóa bị báo cáo nhiều phải ẩn khỏi kho');
+  const republish = await alice.req('/api/courses/course-alice-1/publish', { method: 'POST', body: { isPublic: true } });
+  assert.equal(republish.status, 403);
+  assert.equal(republish.data.error.code, 'course_under_review');
+  // Người đăng ký chọn KHÔNG hiện trên bảng xếp hạng thì không xuất hiện
+  const lbAfterReporters = await bob.req('/api/leaderboard?period=all&limit=50');
+  assert.equal(lbAfterReporters.data.entries.some((e) => e.username === 'rep_user_a'), false);
+
   // 7. Server-side AI Proxy & persistent AI Tutor (mocked upstream Gemini)
   const realFetch = globalThis.fetch;
   let capturedGeminiKey = '';
@@ -522,6 +555,13 @@ try {
   assert.equal(describeGeminiQuota({ error: { details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '0' }] }] } }).kind, 'no_free_tier');
   assert.equal(describeGeminiQuota({}).kind, 'unknown');
 
+  // 10a-2. Chọn model dự phòng từ danh sách THẬT của key (không ghim tên model có thể bị khai tử)
+  const liveIds = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-pro-latest', 'gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-3.8-pro', 'gemini-3.9-flash-preview-0901', 'gemini-2.5-flash'];
+  const picked = pickFallbackModels('gemini-flash-latest', liveIds);
+  assert.deepEqual(picked, ['gemini-flash-lite-latest', 'gemini-3.8-flash-lite', 'gemini-3.8-flash'], 'Ưu tiên alias, rồi bản mới nhất (lite trước vì hạn mức free cao hơn)');
+  assert.equal(picked.some((id) => /pro|preview/.test(id)), false, 'Không fallback sang Pro/preview');
+  assert.deepEqual(pickFallbackModels('gemini-flash-lite-latest', []), ['gemini-flash-latest'], 'Không lấy được danh sách → dùng alias');
+
   // 10b-pre. Tiến độ bài theo lượt làm: giữ lượt tốt nhất khi gộp 2 thiết bị
   const runMerge = mergeServerProgress(
     { baiProgress: { 1: { bestRunPercent: 85, runsCompleted: 2 } }, _savedAt: '2026-11-25T01:00:00.000Z' },
@@ -596,24 +636,26 @@ try {
   const aiAddr = await aiQuotaApp.listen(0, '127.0.0.1');
   const origFetch = globalThis.fetch;
   let failNextGemini = false;
-  let quotaNextGemini = false;
+  let quotaAllGemini = false;
+  let quotaOnlyModel = null;
+  const quotaResponse = () => new Response(JSON.stringify({
+    error: {
+      code: 429,
+      status: 'RESOURCE_EXHAUSTED',
+      message: 'You exceeded your current quota.',
+      details: [
+        { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_requests', quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaDimensions: { model: 'gemini-2.5-flash', location: 'global' }, quotaValue: '250' }] },
+        { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '41s' },
+      ],
+    },
+  }), { status: 429, headers: { 'Content-Type': 'application/json' } });
+  const geminiCalls = [];
   try {
     globalThis.fetch = async (url, options) => {
       if (String(url).startsWith('https://generativelanguage.googleapis.com/')) {
-        if (quotaNextGemini) {
-          quotaNextGemini = false;
-          return new Response(JSON.stringify({
-            error: {
-              code: 429,
-              status: 'RESOURCE_EXHAUSTED',
-              message: 'You exceeded your current quota.',
-              details: [
-                { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_requests', quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaDimensions: { model: 'gemini-2.5-flash', location: 'global' }, quotaValue: '250' }] },
-                { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '41s' },
-              ],
-            },
-          }), { status: 429, headers: { 'Content-Type': 'application/json' } });
-        }
+        geminiCalls.push(String(url));
+        if (quotaAllGemini) return quotaResponse();
+        if (quotaOnlyModel && String(url).includes(`/${quotaOnlyModel}:generateContent`)) return quotaResponse();
         if (failNextGemini) {
           failNextGemini = false;
           return new Response(JSON.stringify({ error: { message: 'overloaded' } }), { status: 503, headers: { 'Content-Type': 'application/json' } });
@@ -640,9 +682,10 @@ try {
     assert.equal(statusAfterFail.data.dailyQuota.remainingRequests, 2, 'Lỗi upstream không được ăn mất quota AI');
     assert.equal(statusAfterFail.data.dailyQuota.usedChars, 0);
 
-    // Google trả 429 hết lượt/ngày: báo rõ lý do + model, không trừ quota dùng chung
-    quotaNextGemini = true;
+    // Google trả 429 hết lượt/ngày cho MỌI model: báo rõ lý do + model, không trừ quota dùng chung
+    quotaAllGemini = true;
     const quotaFail = await aiClient.req('/api/ai/tutor', { method: 'POST', body: { message: 'het quota' } });
+    quotaAllGemini = false;
     assert.equal(quotaFail.status, 429);
     assert.equal(quotaFail.data.error.code, 'gemini_rate_limit');
     assert.match(quotaFail.data.error.message, /hết lượt miễn phí trong ngày/);
@@ -651,7 +694,16 @@ try {
     assert.equal(quotaFail.data.error.details.retryAfterSec, 41);
     assert.equal((await aiClient.req('/api/ai/status')).data.dailyQuota.remainingRequests, 2);
 
-    assert.equal((await aiClient.req('/api/ai/tutor', { method: 'POST', body: { message: 'Cau 1' } })).status, 200);
+    // Chỉ model đang chọn hết lượt: tự chuyển sang model dự phòng và trả lời bình thường
+    quotaOnlyModel = 'gemini-flash-latest';
+    geminiCalls.length = 0;
+    const fellBack = await aiClient.req('/api/ai/tutor', { method: 'POST', body: { message: 'Cau 1' } });
+    quotaOnlyModel = null;
+    assert.equal(fellBack.status, 200);
+    assert.equal(fellBack.data.reply.meta.fallbackFrom, 'gemini-flash-latest');
+    assert.equal(fellBack.data.reply.meta.model, 'gemini-flash-lite-latest');
+    assert.ok(geminiCalls.some((u) => u.includes('/gemini-flash-lite-latest:generateContent')));
+
     assert.equal((await aiClient.req('/api/ai/tutor', { method: 'POST', body: { message: 'Cau 2' } })).status, 200);
     const blockedRes = await aiClient.req('/api/ai/tutor', { method: 'POST', body: { message: 'Cau 3' } });
     assert.equal(blockedRes.status, 429);
@@ -694,6 +746,18 @@ try {
     } finally {
       verifyDb.close();
     }
+    // Xoay vòng: tạo thêm bản sao lưu rồi chỉ giữ 2 bản mới nhất
+    const outDir = path.join(backupTmpDir, 'out');
+    for (let i = 0; i < 2; i += 1) {
+      await new Promise((resolve) => { setTimeout(resolve, 15); });
+      backupSqliteDatabase(fileDbPath, outDir);
+    }
+    fs.writeFileSync(path.join(outDir, 'notes.txt'), 'không phải file backup');
+    assert.equal(fs.readdirSync(outDir).filter((f) => f.endsWith('.sqlite')).length, 3);
+    const removedBackups = pruneOldBackups(outDir, 2);
+    assert.equal(removedBackups.length, 1);
+    assert.equal(fs.readdirSync(outDir).filter((f) => f.endsWith('.sqlite')).length, 2);
+    assert.equal(fs.existsSync(path.join(outDir, 'notes.txt')), true, 'Không được xoá file không phải backup');
   } finally {
     await fileApp.close();
     fs.rmSync(backupTmpDir, { recursive: true, force: true });

@@ -4,9 +4,54 @@ import {
   fetchCommunityCourseDetail,
   fetchCommunityCourses,
   fetchLeaderboardApi,
+  reportCommunityCourseApi,
 } from '../lib/apiClient.js';
 import { saveCourse } from '../lib/db.js';
 import useDialogA11y from '../lib/useDialogA11y.js';
+
+const REPORT_REASONS = [
+  ['spam', 'Spam / quảng cáo'],
+  ['inappropriate', 'Nội dung phản cảm, xúc phạm'],
+  ['wrong_content', 'Kiến thức sai nhiều, gây hiểu nhầm'],
+  ['copyright', 'Vi phạm bản quyền'],
+  ['other', 'Lý do khác'],
+];
+
+function ReportDialog({ course, busy, onCancel, onSubmit }) {
+  const [reason, setReason] = useState('spam');
+  const [note, setNote] = useState('');
+  const dialogRef = useDialogA11y(true, onCancel);
+  return (
+    <div className="modal-backdrop fixed inset-0 z-[140] flex items-center justify-center bg-black/55 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}>
+      <form
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="report-title"
+        onSubmit={(event) => { event.preventDefault(); onSubmit({ reason, note }); }}
+        className="animate-modal-in w-full max-w-md rounded-xl border border-border bg-bg-secondary p-5 shadow-lg"
+      >
+        <h2 id="report-title" className="font-serif text-lg font-semibold">Báo cáo khóa học</h2>
+        <p className="mt-1 text-sm text-text-secondary">“{course.name}” — khóa bị nhiều người báo cáo sẽ tự ẩn khỏi Kho cộng đồng.</p>
+        <fieldset className="mt-4 space-y-2">
+          <legend className="sr-only">Lý do báo cáo</legend>
+          {REPORT_REASONS.map(([id, label]) => (
+            <label key={id} className="flex cursor-pointer items-center gap-2 text-sm">
+              <input type="radio" name="report-reason" value={id} checked={reason === id} onChange={() => setReason(id)} className="accent-[var(--accent)]" />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+        <textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} rows={2} placeholder="Ghi chú thêm (không bắt buộc)" className="input mt-3 w-full resize-none text-sm" />
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" onClick={onCancel} className="btn-secondary">Hủy</button>
+          <button type="submit" disabled={busy} className="rounded-lg border border-error bg-error px-4 py-2 font-semibold text-white disabled:opacity-50">{busy ? 'Đang gửi...' : 'Gửi báo cáo'}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
 
 export default function CommunityScreen({ cloud, onOpenAuth, onCourseCloned, onNavigateLibrary }) {
   const [tab, setTab] = useState('courses');
@@ -21,6 +66,8 @@ export default function CommunityScreen({ cloud, onOpenAuth, onCourseCloned, onN
   const [preview, setPreview] = useState(null);
   const [cloningId, setCloningId] = useState(null);
   const [copiedCode, setCopiedCode] = useState('');
+  const [reporting, setReporting] = useState(null);
+  const [reportBusy, setReportBusy] = useState(false);
 
   const [period, setPeriod] = useState('week');
   const [leaderboard, setLeaderboard] = useState({ entries: [], currentUserRank: null, totalParticipants: 0, weekKey: '' });
@@ -97,6 +144,28 @@ export default function CommunityScreen({ cloud, onOpenAuth, onCourseCloned, onN
       setPreview(res.course);
     } catch (cause) {
       setError(cause.message);
+    }
+  };
+
+  const submitReport = async ({ reason, note }) => {
+    if (!reporting) return;
+    setReportBusy(true);
+    setError('');
+    setToast('');
+    try {
+      const res = await reportCommunityCourseApi(reporting.id, { reason, note });
+      if (res.hidden) {
+        setCourses((items) => items.filter((item) => item.id !== reporting.id));
+        setTotalCourses((count) => Math.max(0, count - 1));
+      }
+      setToast(res.alreadyReported
+        ? 'Bạn đã báo cáo khóa học này trước đó. Cảm ơn bạn!'
+        : res.hidden ? 'Đã gửi báo cáo. Khóa học đã được ẩn khỏi Kho cộng đồng để xem xét.' : 'Đã gửi báo cáo. Cảm ơn bạn đã giúp cộng đồng sạch hơn!');
+      setReporting(null);
+    } catch (cause) {
+      setError(cause.message);
+    } finally {
+      setReportBusy(false);
     }
   };
 
@@ -281,6 +350,11 @@ export default function CommunityScreen({ cloud, onOpenAuth, onCourseCloned, onN
                       >
                         {cloningId === course.id ? 'Đang thêm...' : 'Thêm vào thư viện'}
                       </button>
+                      {cloud.authenticated && course.ownerId !== cloud.user?.id && !course.metadata?.official && (
+                        <button type="button" onClick={() => setReporting(course)} className="px-2 text-xs font-semibold text-text-muted hover:text-error" aria-label={`Báo cáo khóa học ${course.name}`}>
+                          Báo cáo
+                        </button>
+                      )}
                     </div>
                   </div>
                 </article>
@@ -442,6 +516,7 @@ export default function CommunityScreen({ cloud, onOpenAuth, onCourseCloned, onN
           </section>
         </div>
       )}
+      {reporting && <ReportDialog course={reporting} busy={reportBusy} onCancel={() => setReporting(null)} onSubmit={submitReport} />}
     </div>
   );
 }

@@ -54,6 +54,15 @@ export function openDatabase(dbPath, { seed = true } = {}) {
     db.exec('PRAGMA journal_mode = WAL;');
     db.exec('PRAGMA synchronous = NORMAL;');
   }
+  // LOWER() của SQLite chỉ hạ chữ ASCII ("Đàm" ≠ "đàm"); đăng ký hàm hạ chữ Unicode cho tìm kiếm tiếng Việt.
+  // Node < 22.13 chưa có db.function → quay về LOWER (chỉ kém chính xác với chữ hoa có dấu).
+  db.duduLowerFn = 'LOWER';
+  if (typeof db.function === 'function') {
+    try {
+      db.function('dudu_lower', { deterministic: true }, (value) => (value === null || value === undefined ? null : String(value).toLowerCase()));
+      db.duduLowerFn = 'dudu_lower';
+    } catch { /* giữ LOWER */ }
+  }
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (

@@ -179,6 +179,8 @@ export function registerAuthRoutes(router, { db, config, authLimiter, onLeaderbo
     const email = String(body.email || '').trim();
     const password = String(body.password || '');
     const displayName = String(body.displayName || username).trim();
+    // Hiện tên trên bảng xếp hạng là lựa chọn tường minh ngay khi đăng ký (client cũ không gửi → giữ mặc định cũ).
+    const showOnLeaderboard = body.showOnLeaderboard === undefined ? 1 : (body.showOnLeaderboard ? 1 : 0);
 
     if (!USERNAME_RE.test(username)) {
       throw new ApiError(400, 'invalid_username', 'Tên đăng nhập cần dài 3–32 ký tự, chỉ gồm chữ, số, dấu chấm, gạch ngang hoặc gạch dưới.');
@@ -215,7 +217,7 @@ export function registerAuthRoutes(router, { db, config, authLimiter, onLeaderbo
       INSERT INTO users (
         id, username, username_lower, email, email_lower, display_name,
         headline, bio, show_on_leaderboard, password_hash, password_salt, role, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 'learner', ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'learner', ?, ?)
     `).run(
       userId,
       username,
@@ -225,6 +227,7 @@ export function registerAuthRoutes(router, { db, config, authLimiter, onLeaderbo
       displayName,
       'Học viên Hán ngữ',
       'Mỗi ngày tiến thêm một chút trên hành trình chinh phục tiếng Trung.',
+      showOnLeaderboard,
       hash,
       salt,
       now,
